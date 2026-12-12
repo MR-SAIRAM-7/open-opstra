@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.data/
+.env
+.env.*
+!.env.example
+*.log
+.upstox_token
+src/public/monthly.json

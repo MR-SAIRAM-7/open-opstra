@@ -1,0 +1,181 @@
+export const indices = {
+  NIFTY: 'NIFTY 50',
+  BANKNIFTY: 'BANKNIFTY',
+  SENSEX: 'SENSEX',
+  FINNIFTY: 'FINNIFTY',
+}
+export const num = (x, d = 2) =>
+  x == null ? '—' : x.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })
+export const money = (x, d = 0, sign = false) =>
+  !Number.isFinite(x)
+    ? x == null
+      ? '—'
+      : 'Unlimited'
+    : (x < -0.000001 ? '−' : sign && x > 0.000001 ? '+' : '') + '₹' + num(Math.abs(x), d)
+export const tone = (x) => (x > 0 ? 'green' : x < 0 ? 'red' : '')
+export const date = (d) =>
+  new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+export const time = (m) => [Math.floor(m / 60), m % 60].map((i) => ('0' + i).slice(-2)).join(':')
+export function last(series = [], minute) {
+  let l = 0,
+    r = series.length
+  while (l < r) {
+    const mid = (l + r) >> 1
+    if (series[mid][0] <= minute) l = mid + 1
+    else r = mid
+  }
+  return series[l - 1]
+}
+export const nearest = (strikes, spot) =>
+  strikes.reduce((a, b) => (Math.abs(b - spot) < Math.abs(a - spot) ? b : a))
+export const presets = {
+  'Iron condor': [
+    [-2, 'PE', -1],
+    [-5, 'PE', 1],
+    [2, 'CE', -1],
+    [5, 'CE', 1],
+  ],
+  'Iron butterfly': [
+    [0, 'PE', -1],
+    [-4, 'PE', 1],
+    [0, 'CE', -1],
+    [4, 'CE', 1],
+  ],
+  'Short straddle': [
+    [0, 'CE', -1],
+    [0, 'PE', -1],
+  ],
+  'Long straddle': [
+    [0, 'CE', 1],
+    [0, 'PE', 1],
+  ],
+  'Short strangle': [
+    [-2, 'PE', -1],
+    [2, 'CE', -1],
+  ],
+  'Long strangle': [
+    [-2, 'PE', 1],
+    [2, 'CE', 1],
+  ],
+  'Bull call spread': [
+    [0, 'CE', 1],
+    [3, 'CE', -1],
+  ],
+  'Bear put spread': [
+    [0, 'PE', 1],
+    [-3, 'PE', -1],
+  ],
+}
+export function trade(data, at, strike, type, side) {
+  const quote = last(data.chain[strike + type], at)
+  if (!quote || quote[0] !== at || quote[1] <= 0)
+    throw Error('No fresh price at this minute. Choose a different time or strike.')
+  return { at, strike, type, side, lots: 1, entry: quote[1] }
+}
+export function strategy(data, at, key, center) {
+  const { strikes } = data
+  const atm = strikes.indexOf(center ?? nearest(strikes, last(data.spot, at)[1]))
+  return presets[key].map(([offset, type, side]) => trade(data, at, strikes[atm + offset], type, side))
+}
+
+// Undiscounted Black model. Infer the forward from near-ATM put-call parity.
+function cdf(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x))
+  const p =
+    0.39894228 *
+    Math.exp((-x * x) / 2) *
+    t *
+    (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+  return x >= 0 ? 1 - p : p
+}
+export const intrinsic = (s, k, type) => Math.max(0, (type === 'CE' ? 1 : -1) * (s - k))
+export function black(f, k, type, volTime) {
+  if (!volTime || f <= 0) return intrinsic(f, k, type)
+  const d = Math.log(f / k) / volTime + volTime / 2
+  const call = f * cdf(d) - k * cdf(d - volTime)
+  return type === 'CE' ? call : call - f + k
+}
+export function implied(f, k, type, premium, rootT) {
+  if (!rootT || premium == null || premium <= intrinsic(f, k, type)) return null
+  let lo = 0,
+    hi = 6
+  for (let i = 0; i < 28; i++) {
+    const mid = (lo + hi) / 2
+    if (black(f, k, type, mid * rootT) > premium) hi = mid
+    else lo = mid
+  }
+  return hi < 6 ? hi : null
+}
+export function snapshot(data, minute) {
+  const spot = last(data.spot, minute)[1]
+  const { strikes, chain } = data
+  const atm = nearest(strikes, spot)
+  const c = last(chain[atm + 'CE'], minute),
+    p = last(chain[atm + 'PE'], minute)
+  const forward = c && p ? atm + c[1] - p[1] : spot
+  const rootT = Math.sqrt(
+    ((Date.parse(data.expiry) - Date.parse(data.day)) / 86400000 + (930 - minute) / 1440) / 365,
+  )
+  const quotes = {}
+  for (const [id, series] of Object.entries(chain)) {
+    const [at, price, oi] = last(series, minute) || []
+    const vol = implied(forward, parseInt(id), id.slice(-2), price, rootT)
+    quotes[id] = { at, price, oi, vol }
+  }
+  return { spot, atm, minute, quotes, forward, rootT }
+}
+
+export function positions(data, legs, minute) {
+  return legs.map((l, i) => {
+    const closed = l.exitAt != null && l.exitAt <= minute
+    const pending = l.at > minute
+    const bar = last(data.chain[l.strike + l.type], minute)
+    const mark = closed ? l.exit : bar?.[1]
+    const quantity = data.lot * l.side * l.lots
+    return {
+      ...l,
+      i,
+      closed,
+      pending,
+      quantity,
+      mark,
+      stale: !closed && bar?.[0] !== minute,
+      pnl: pending ? 0 : (mark - l.entry) * quantity,
+    }
+  })
+}
+
+export function portfolio(rows, snap) {
+  const { spot, quotes, rootT, forward } = snap
+  const live = rows.filter((l) => !l.pending && !l.closed)
+  const total = rows.reduce((n, l) => n + l.pnl, 0)
+  const realized = rows.reduce((n, l) => n + (l.closed ? l.pnl : 0), 0)
+  const expiry = (s) =>
+    live.reduce((v, l) => v + l.quantity * (intrinsic(s, l.strike, l.type) - l.entry), realized)
+  const model = (s) =>
+    live.reduce((v, l) => {
+      const vol = quotes[l.strike + l.type]?.vol
+      return v + l.quantity * (black((forward * s) / spot, l.strike, l.type, vol * rootT) - l.entry)
+    }, realized)
+  const current = (s) => model(s) - model(spot) + total
+  // Piecewise linear expiry payoff changes slope only at the strikes.
+  const points = [...new Set([0, ...live.map((l) => l.strike)])].sort((a, b) => a - b)
+  const values = points.map(expiry)
+  const slope = live.reduce((n, l) => n + (l.type === 'CE' ? l.quantity : 0), 0)
+  const max = slope > 0 ? Infinity : Math.max(...values)
+  const min = slope < 0 ? -Infinity : Math.min(...values)
+  const roots = []
+  for (let i = 1; i < points.length; i++) {
+    const a = values[i - 1],
+      b = values[i]
+    if (a * b < 0) roots.push(points[i - 1] + ((points[i] - points[i - 1]) * a) / (a - b))
+    if (Math.abs(b) < 1e-6) roots.push(points[i])
+  }
+  if (slope * values.at(-1) < 0) roots.push(points.at(-1) - values.at(-1) / slope)
+  return { live, total, realized, max, min, roots, expiry, current }
+}
