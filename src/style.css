@@ -452,6 +452,14 @@ header {
   padding: 0 12px;
   height: 36px;
 }
+.nextDay {
+  width: 36px;
+  height: 36px;
+}
+.nextDay.ready {
+  color: var(--accent);
+  background: var(--tint);
+}
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);

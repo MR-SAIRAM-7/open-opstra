@@ -75,7 +75,7 @@ export function trade(data, at, strike, type, side) {
   const quote = last(data.chain[strike + type], at)
   if (!quote || quote[0] !== at || quote[1] <= 0)
     throw Error('No fresh price at this minute. Choose a different time or strike.')
-  return { at, strike, type, side, lots: 1, entry: quote[1] }
+  return { day: data.day, at, strike, type, side, lots: 1, entry: quote[1] }
 }
 export function strategy(data, at, key, center) {
   const { strikes } = data
@@ -130,16 +130,23 @@ export function snapshot(data, minute) {
   return { spot, atm, minute, quotes, forward, rootT }
 }
 
+// Legs remember the session they were entered and exited on. A leg from an
+// earlier session is open from the first minute of the replay day.
 export function positions(data, legs, minute) {
   return legs.map((l, i) => {
-    const closed = l.exitAt != null && l.exitAt <= minute
-    const pending = l.at > minute
+    const entered = l.day ?? data.day,
+      exited = l.exitDay ?? data.day
+    const carried = entered < data.day
+    const closed =
+      l.exitAt != null && (exited < data.day || (exited === data.day && l.exitAt <= minute))
+    const pending = entered > data.day || (entered === data.day && l.at > minute)
     const bar = last(data.chain[l.strike + l.type], minute)
-    const mark = closed ? l.exit : bar?.[1]
+    const mark = closed ? l.exit : (bar?.[1] ?? (carried ? l.close : undefined))
     const quantity = data.lot * l.side * l.lots
     return {
       ...l,
       i,
+      carried,
       closed,
       pending,
       quantity,
@@ -147,6 +154,18 @@ export function positions(data, legs, minute) {
       stale: !closed && bar?.[0] !== minute,
       pnl: pending ? 0 : (mark - l.entry) * quantity,
     }
+  })
+}
+
+// Move every leg past the end of the replay day. Open legs keep their entry
+// and remember the day's last traded price for the next session's first minutes.
+export function carry(data, legs) {
+  return legs.map((l) => {
+    const leg = { ...l, day: l.day ?? data.day }
+    if (l.exitAt != null) leg.exitDay = l.exitDay ?? data.day
+    const close = last(data.chain[l.strike + l.type], Infinity)?.[1]
+    if (close != null) leg.close = close
+    return leg
   })
 }
 

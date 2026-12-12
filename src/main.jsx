@@ -19,6 +19,7 @@ import {
   LoaderCircle,
   History,
   Check,
+  CalendarArrowRight,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/400.css'
@@ -27,24 +28,30 @@ import './style.css'
 import Chart from './Chart.jsx'
 import Backtest from './Backtest.jsx'
 import { Chain, Positions } from './Tables.jsx'
-import { snapshot, positions, portfolio, strategy, trade, indices, date, time } from './engine.js'
+import { snapshot, positions, portfolio, strategy, trade, carry, indices, date, time } from './engine.js'
 
 const initial = { symbol: 'NIFTY', day: '2026-12-04', expiry: '2026-12-08', minute: 720 }
 async function request(path, options) {
   const res = await fetch('/api/' + path, options)
   if (res.status === 204) return
+  if (!res.headers.get('content-type')?.includes('application/json'))
+    throw Error('The local server is out of date. Restart npm run dev and try again.')
   const json = await res.json()
   if (!res.ok) throw Error(json.error || 'Could not complete request.')
   return json
 }
 
-function ReplayControls({ data, minute, seek, playing, setPlaying, step, setStep, options, choose }) {
+function ReplayControls(props) {
+  const { data, minute, seek, playing, setPlaying, step, setStep, options, choose, holding, advance } =
+    props
   const { symbol, day, expiry, spot } = data
   const first = spot[0][0],
     end = spot.at(-1)[0]
   function applyDate(e) {
     const d = e.target.value
-    if (d && d !== day) choose({ symbol, day: d })
+    if (!d || d === day) return
+    if (holding && d > day && d <= expiry) advance(d)
+    else choose({ symbol, day: d })
   }
   function applyTime(e) {
     const clock = e.target.value
@@ -173,6 +180,19 @@ function ReplayControls({ data, minute, seek, playing, setPlaying, step, setStep
             ))}
           </select>
         </label>
+        <button
+          className={'icon nextDay' + (minute >= end && day < expiry ? ' ready' : '')}
+          title={
+            day < expiry
+              ? 'Next session' + (holding ? ', positions carry over' : '')
+              : 'This is the expiry session'
+          }
+          aria-label="Next session"
+          disabled={day >= expiry}
+          onClick={() => advance()}
+        >
+          <CalendarArrowRight />
+        </button>
       </div>
     </div>
   )
@@ -326,7 +346,8 @@ function App() {
   useEffect(() => {
     if (!playing) return
     if (minute >= end) {
-      setPlaying(false)
+      if (legs.some((l) => l.exitAt == null) && data.day < data.expiry) advance(null, true)
+      else setPlaying(false)
       return
     }
     const t = setTimeout(() => setMinute((m) => Math.min(end, m + step)), 1000)
@@ -392,7 +413,8 @@ function App() {
     show(null)
     setBusy('Loading Upstox candles…')
     try {
-      const { symbol, day, centers = [], legs: stored } = query
+      const { symbol, day, legs: stored } = query
+      const centers = [...(query.centers || [])]
       const listPromise = request('expiries?symbol=' + symbol).catch((e) => ({
         list: [],
         warning: e.message,
@@ -402,6 +424,13 @@ function App() {
       const d = await request('replay?' + new URLSearchParams({ symbol, day, expiry }))
       for (const center of centers)
         merge(d, await request('replay?' + new URLSearchParams({ symbol, day, expiry, center })))
+      // Open legs from earlier sessions may sit outside today's strike window.
+      for (const l of stored || []) {
+        const done = l.exitAt != null && (l.exitDay ?? day) < day
+        if (done || d.chain[l.strike + l.type]) continue
+        merge(d, await request('replay?' + new URLSearchParams({ symbol, day, expiry, center: l.strike })))
+        centers.push(l.strike)
+      }
       if (loadId.current !== id) return
       const sample = example ? strategy(d, 570, 'Iron condor', 25700) : []
       setData({ ...d, centers })
@@ -409,18 +438,42 @@ function App() {
       setLegs(stored || sample)
       if (savedPage && currentPath() === savedPath) navigate('/')
       setOptions([])
-      dirty.current = false
+      dirty.current = Boolean(query.carried && stored?.length)
       listPromise.then((r) => {
         if (id === loadId.current) {
           setOptions(r.list)
           if (r.warning) setError(r.warning + ' Cached sessions still work.')
         }
       })
+      return true
     } catch (e) {
       if (id === loadId.current) setError(e.message)
     } finally {
       if (id === loadId.current) setBusy('')
     }
+  }
+  // Load a later session of the same expiry and keep every leg, open or realized.
+  async function advance(day, resume = false) {
+    const { symbol, expiry } = data
+    setPlaying(false)
+    if (!day) {
+      setBusy('Finding the next session…')
+      try {
+        day = (await request('next?' + new URLSearchParams({ symbol, day: data.day, expiry }))).day
+      } catch (e) {
+        setError(e.message)
+      }
+      setBusy('')
+      if (!day) {
+        if (day === null) setNotice('No later completed session before expiry')
+        return
+      }
+    }
+    const held = legs.length
+    const ok = await load({ symbol, day, expiry, legs: carry(data, legs), carried: true })
+    if (!ok) return
+    if (held) setNotice((held === 1 ? '1 position' : held + ' positions') + ' carried to ' + date(day))
+    if (resume) setPlaying(true)
   }
   function merge(d, extra) {
     if (extra.strikes[0] < d.strikes[0]) d.lower = extra.lower
@@ -573,7 +626,8 @@ function App() {
             {data && (
               <>
                 <ReplayControls
-                  {...{ data, minute, seek, playing, setPlaying, step, setStep, options, choose }}
+                  {...{ data, minute, seek, playing, setPlaying, step, setStep, options, choose, advance }}
+                  holding={legs.length > 0}
                 />
                 <div className="workspace">
                   <Chain
@@ -583,13 +637,16 @@ function App() {
                   <Chart {...{ snap, data, legs, book, expanded, setExpanded }} />
                   <Positions
                     rows={rows}
+                    day={data.day}
                     lot={data.lot}
                     change={(i, delta) =>
                       edit(() => legs.map((l, j) => (j === i ? { ...l, lots: l.lots + delta } : l)))
                     }
                     close={(i) =>
                       edit(() =>
-                        legs.map((l, j) => (j === i ? { ...l, exitAt: minute, exit: rows[i].mark } : l)),
+                        legs.map((l, j) =>
+                          j === i ? { ...l, exitAt: minute, exitDay: data.day, exit: rows[i].mark } : l,
+                        ),
                       )
                     }
                     remove={(i) => edit(() => legs.filter((_, j) => i !== j))}
@@ -664,6 +721,13 @@ function App() {
                 B buys and S sells one lot at the latest completed one-minute close. Dimmed prices carry
                 forward the last trade. Exits lock in P&L. Lot changes and removal edit the original
                 trade. Rewinding before entry makes a leg pending.
+              </p>
+              <h3>Carry positions overnight</h3>
+              <p>
+                The calendar button loads the next session of the same expiry. Open legs keep their entry
+                and are valued at the new day's prices. Exited legs stay realized. Playing past 15:30 with
+                open positions moves on by itself, and choosing a later date before expiry also carries
+                them.
               </p>
               <h3>Read the chart</h3>
               <p>

@@ -19,6 +19,7 @@ export function isDate(s) {
 }
 
 export class MarketError extends Error {}
+class NoSession extends MarketError {}
 const pending = new Map()
 const dir = '.data/market'
 async function cached(key, load) {
@@ -111,6 +112,38 @@ async function candles(key, day, expired = false) {
   return (await api(path + day + '/' + day)).candles
 }
 
+function session(symbol, day) {
+  return cached('index-' + symbol + day, async () => {
+    const raw = await candles(indices[symbol], day)
+    const spot = bars(raw, day)
+    if (!spot.length)
+      throw new NoSession(
+        'No index candles. Choose a trading day other than a weekend or exchange holiday.',
+      )
+    const open = raw.find((c) => c[0].slice(11, 16) === '09:15')?.[1] ?? spot[0][1]
+    return { spot, open }
+  })
+}
+
+export const nextDate = (d) => new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10)
+const holidays = new Set()
+// The first completed session after `day` that is on or before the expiry, or null.
+export async function nextSession(symbol, day, expiry) {
+  if (!Object.hasOwn(indices, symbol) || !isDate(day) || !isDate(expiry) || day > expiry)
+    throw new MarketError('Choose a completed trading day on or before the selected expiry.')
+  for (let d = nextDate(day); d <= expiry && d < today(); d = nextDate(d)) {
+    if (holidays.has(symbol + d)) continue
+    try {
+      await session(symbol, d)
+      return d
+    } catch (e) {
+      if (!(e instanceof NoSession)) throw e
+      holidays.add(symbol + d)
+    }
+  }
+  return null
+}
+
 export async function replay(symbol, day, expiry, center = 0) {
   if (
     !Object.hasOwn(indices, symbol) ||
@@ -125,16 +158,7 @@ export async function replay(symbol, day, expiry, center = 0) {
     throw new MarketError('Choose a completed trading day on or before the selected expiry.')
   return cached(['session', symbol, day, expiry, center].join('-'), async () => {
     const instrument_key = indices[symbol]
-    const index = await cached('index-' + symbol + day, async () => {
-      const raw = await candles(instrument_key, day)
-      const spot = bars(raw, day)
-      if (!spot.length)
-        throw new MarketError(
-          'No index candles. Choose a trading day other than a weekend or exchange holiday.',
-        )
-      const open = raw.find((c) => c[0].slice(11, 16) === '09:15')?.[1] ?? spot[0][1]
-      return { spot, open }
-    })
+    const index = await session(symbol, day)
     const expired = expiry < today()
     const rows = await cached('instruments-' + symbol + expiry + '-' + expired, async () => {
       const prefix = expired ? 'v2/expired-instruments/' : 'v2/'

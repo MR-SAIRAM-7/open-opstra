@@ -3,7 +3,7 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { MarketError, indices, isDate, today, expiries, replay } from './market.js'
+import { MarketError, indices, isDate, today, expiries, replay, nextSession } from './market.js'
 
 const app = express()
 const production = process.argv.includes('--production')
@@ -28,7 +28,8 @@ async function connect() {
     await mkdir(dbPath, { recursive: true })
     local = await MongoMemoryServer.create({
       binary: { version: '8.0.17' },
-      instance: { dbPath, storageEngine: 'wiredTiger', ip: '127.0.0.1' },
+      // Journal recovery and preallocation can take longer than the 10 s default on Windows.
+      instance: { dbPath, storageEngine: 'wiredTiger', ip: '127.0.0.1', launchTimeout: 60000 },
     })
     uri = local.getUri('strata')
   }
@@ -45,6 +46,9 @@ const leg = new mongoose.Schema({
   entry: { type: Number, min: 0, required: true },
   exitAt: Number,
   exit: Number,
+  day: { type: String, validate: isDate },
+  exitDay: { type: String, validate: isDate },
+  close: { type: Number, min: 0 },
 })
 const Session = mongoose.model(
   'Session',
@@ -70,6 +74,10 @@ app.get('/api/expiries', async (req, res) => {
 app.get('/api/replay', async (req, res) => {
   const { symbol, day, expiry, center } = req.query
   res.json(await replay(symbol, day, expiry, Number(center || 0)))
+})
+app.get('/api/next', async (req, res) => {
+  const { symbol, day, expiry } = req.query
+  res.json({ day: await nextSession(symbol, day, expiry) })
 })
 app.get('/api/status', (req, res) =>
   res.json({ today: today(), mongo: mongoose.connection.readyState === 1 }),
@@ -98,6 +106,9 @@ app.delete('/api/sessions/:id', async (req, res) => {
   await Session.deleteOne({ _id: req.params.id })
   res.sendStatus(204)
 })
+app.use('/api', (req, res) =>
+  res.status(404).json({ error: 'Unknown API route. Restart the server after updating the app.' }),
+)
 app.use('/api', (error, req, res, next) => {
   if (error instanceof MarketError) return res.status(422).json({ error: error.message })
   if (error instanceof mongoose.Error.ValidationError)

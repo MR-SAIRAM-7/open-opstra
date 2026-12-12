@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bars, isDate, replay } from '../server/market.js'
-import { black, implied, last, positions, portfolio, trade, strategy } from '../src/engine.js'
+import { black, implied, last, positions, portfolio, trade, strategy, carry } from '../src/engine.js'
 
 const close = (x, y) => assert.ok(Math.abs(x - y) < 1e-5, x + ' differs from ' + y)
 const fixtures = {
@@ -69,6 +69,30 @@ test('exited positions remain realized and rewinding respects entry and exit tim
   const book = portfolio([at(559)], snap)
   assert.equal(book.realized, 40)
   assert.equal(book.expiry(0), 40)
+})
+test('positions carry into the next session at its prices', () => {
+  const today = { ...fixtures, day: '2026-12-04' }
+  const next = {
+    ...fixtures,
+    day: '2026-12-07',
+    chain: { '100CE': [[557, 12]], '110CE': [[556, 1]] },
+  }
+  const open = trade(today, 558, 100, 'CE', 1)
+  const exited = { ...trade(today, 556, 110, 'CE', -1), exitAt: 557, exit: 3 }
+  const legs = carry(today, [open, exited])
+  assert.equal(legs[0].day, '2026-12-04')
+  assert.equal(legs[0].close, 9)
+  assert.equal(legs[1].exitDay, '2026-12-04')
+  const [a, b] = positions(next, legs, 556)
+  assert.equal(a.carried, true)
+  assert.equal(a.pending, false)
+  assert.equal(a.mark, 9)
+  assert.equal(a.stale, true)
+  assert.equal(positions(next, legs, 557)[0].pnl, 30)
+  assert.equal(b.closed, true)
+  assert.equal(b.pnl, -10)
+  const later = positions(next, [...legs, trade(next, 557, 100, 'CE', -1)], 556)[2]
+  assert.equal(later.pending, true)
 })
 test('bull spread reports exact risk limits and breakeven', () => {
   const legs = [trade(fixtures, 556, 100, 'CE', 1), trade(fixtures, 556, 110, 'CE', -1)]

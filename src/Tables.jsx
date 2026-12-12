@@ -9,7 +9,7 @@ import {
   Layers,
   SlidersHorizontal,
 } from 'lucide-react'
-import { num, money, tone, presets, time } from './engine.js'
+import { num, money, tone, presets, time, date } from './engine.js'
 
 function Side({ type, strike, snap, add, maxOI, metric }) {
   const q = snap.quotes[strike + type]
@@ -185,7 +185,14 @@ export function Chain({ data, snap, add, more }) {
     </section>
   )
 }
-export function Positions({ rows, lot, change, close, remove, preset, clear }) {
+const short = (d) => date(d).slice(0, 6)
+function legNote(l, today) {
+  if (l.closed)
+    return 'Exit ' + (l.exitDay && l.exitDay !== today ? short(l.exitDay) + ' ' : '') + time(l.exitAt)
+  if (l.pending) return 'At ' + time(l.at)
+  if (l.carried) return 'From ' + short(l.day)
+}
+export function Positions({ rows, day, lot, change, close, remove, preset, clear }) {
   return (
     <section className="panel positions">
       <div className="cardTitle">
@@ -227,12 +234,7 @@ export function Positions({ rows, lot, change, close, remove, preset, clear }) {
               <strong>
                 {num(l.strike, 0)} {l.type}
               </strong>
-              {(l.pending || l.closed) && (
-                <small>
-                  {l.closed ? 'Exit ' : 'At '}
-                  {time(l.closed ? l.exitAt : l.at)}
-                </small>
-              )}
+              {legNote(l, day) && <small>{legNote(l, day)}</small>}
             </div>
             <div className="lots">
               <button
@@ -251,7 +253,9 @@ export function Positions({ rows, lot, change, close, remove, preset, clear }) {
                 <Plus />
               </button>
             </div>
-            <span title={'Entered ' + time(l.at)}>{l.pending ? '—' : num(l.entry)}</span>
+            <span title={'Entered ' + (l.carried ? date(l.day) + ' ' : '') + time(l.at)}>
+              {l.pending ? '—' : num(l.entry)}
+            </span>
             <span data-label={l.closed ? 'Exit' : 'LTP'} className={l.stale ? 'stale' : ''}>
               {l.pending ? '—' : num(l.mark)}
             </span>

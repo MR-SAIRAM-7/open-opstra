@@ -69,7 +69,7 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
     hover == null
       ? null
       : points.reduce((a, b) => (Math.abs(x(b[0]) - hover) < Math.abs(x(a[0]) - hover) ? b : a))
-  const active = legs.some((l) => l.at <= minute)
+  const active = positions(data, legs, minute).some((l) => !l.pending)
   return (
     <section className={'panel chart ' + (expanded ? 'expanded' : '')}>
       <div className="chartHead">
