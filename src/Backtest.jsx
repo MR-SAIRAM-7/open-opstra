@@ -25,14 +25,14 @@ function Curve({ trades }) {
   const steps = Math.max(1, Math.ceil(peak / step) - Math.floor(low / step))
   const scale = step * steps
   const color = mode === 'equity' ? 'var(--accent)' : 'var(--red-line)'
-  const x = (i) => 62 + (i * (width - 99)) / Math.max(trades.length, 1)
-  const y = (n) => 18 + (185 * (high - n)) / scale
+  const x = (i) => 64 + (i * (width - 100)) / Math.max(trades.length, 1)
+  const y = (n) => 16 + (188 * (high - n)) / scale
   const path = values.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join(' ')
   const marks = Math.max(1, Math.floor((width - 60) / 92))
   const idx =
     hover === null
       ? null
-      : Math.max(1, Math.min(trades.length, Math.round(((hover - 62) / (width - 99)) * trades.length)))
+      : Math.max(1, Math.min(trades.length, Math.round(((hover - 64) / (width - 100)) * trades.length)))
   const point = trades[idx - 1]
   return (
     <section className="panel btCurve">
@@ -56,18 +56,12 @@ function Curve({ trades }) {
           <div className="empty">No matching trades</div>
         ) : (
           <svg width="100%" height="244" role="img" aria-label="Realized performance by monthly expiry">
-            <defs>
-              <linearGradient id="btFill" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0" stopColor={color} stopOpacity=".23" />
-                <stop offset="1" stopColor={color} stopOpacity=".03" />
-              </linearGradient>
-            </defs>
             {Array.from({ length: steps + 1 }, (_, i) => {
               const n = high - step * i
               return (
                 <g key={i}>
-                  <path className="grid" d={'M62 ' + y(n) + 'H' + (width - 37)} />
-                  <text x="53" y={y(n) + 4} textAnchor="end">
+                  <path className="grid" d={'M64 ' + y(n) + 'H' + (width - 36)} />
+                  <text x="56" y={y(n) + 4} textAnchor="end">
                     {Math.abs(n) >= 1000
                       ? num(n / 1000, n % 1000 ? 1 : 0) + 'k'
                       : num(n, scale < 10 ? 2 : 0)}
@@ -85,9 +79,9 @@ function Curve({ trades }) {
                 </text>
               )
             })}
-            <path fill="url(#btFill)" d={path + ' V' + y(0) + ' H62Z'} />
-            <path className="baseline" d={'M62 ' + y(0) + 'H' + (width - 37)} />
-            <path stroke={color} strokeWidth={2.3} fill="none" d={path} strokeLinejoin="round" />
+            <path fill={color} fillOpacity=".08" d={path + ' V' + y(0) + ' H64Z'} />
+            <path className="baseline" d={'M64 ' + y(0) + 'H' + (width - 36)} />
+            <path stroke={color} strokeWidth={2} fill="none" d={path} strokeLinejoin="round" />
             <circle
               cx={x(trades.length)}
               cy={y(values.at(-1))}
@@ -98,14 +92,14 @@ function Curve({ trades }) {
             />
             {point && (
               <g>
-                <path d={'M' + x(idx) + ' 18V203'} stroke="#9299ac" strokeDasharray="4 4" />
+                <path d={'M' + x(idx) + ' 16V204'} stroke="#9299ac" strokeDasharray="4 4" />
                 <circle cx={x(idx)} cy={y(point[mode])} r="4" fill={color} stroke="white" />
               </g>
             )}
           </svg>
         )}
         {point && (
-          <div className="tooltip" style={{ left: Math.max(0, Math.min(width - 160, x(idx) - 77)) }}>
+          <div className="tooltip" style={{ left: Math.max(0, Math.min(width - 160, x(idx) - 80)) }}>
             <b>{date(point.expiry)}</b>
             <div>
               {mode === 'equity' ? 'Total' : 'Drawdown'} <strong>{money(point[mode], 2)}</strong>
@@ -281,6 +275,7 @@ function Workspace({ history }) {
     [history, config, valid],
   )
   const step = config.symbol === 'NIFTY' ? 50 : 100
+  const atm = (n) => 'ATM' + (n > 0 ? '+' : n < 0 ? '−' : '') + (n ? Math.abs(n * step) : '')
   return (
     <>
       <div className="title">
@@ -371,8 +366,7 @@ function Workspace({ history }) {
           <div className="btLegList">
             {config.legs.map(([offset, type, side], i) => (
               <span key={i}>
-                <b>{side === 1 ? 'Buy' : 'Sell'}</b> {type} ATM{offset > 0 ? '+' : ''}
-                {offset ? offset * step : ''}
+                <b>{side === 1 ? 'Buy' : 'Sell'}</b> {type} {atm(offset)}
               </span>
             ))}
           </div>
@@ -405,8 +399,7 @@ function Workspace({ history }) {
                 >
                   {Array.from({ length: 41 }, (_, j) => j - 20).map((n) => (
                     <option key={n} value={n}>
-                      ATM{n > 0 ? '+' : ''}
-                      {n ? n * step : ''}
+                      {atm(n)}
                     </option>
                   ))}
                 </select>

@@ -5,7 +5,9 @@ export const indices = {
   FINNIFTY: 'FINNIFTY',
 }
 export const num = (x, d = 2) =>
-  x == null ? '—' : x.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })
+  x == null
+    ? '—'
+    : x.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−')
 export const money = (x, d = 0, sign = false) =>
   !Number.isFinite(x)
     ? x == null
@@ -13,13 +15,11 @@ export const money = (x, d = 0, sign = false) =>
       : 'Unlimited'
     : (x < -0.000001 ? '−' : sign && x > 0.000001 ? '+' : '') + '₹' + num(Math.abs(x), d)
 export const tone = (x) => (x > 0 ? 'green' : x < 0 ? 'red' : '')
-export const date = (d) =>
-  new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+export const date = (d) => {
+  const [y, m, day] = d.split('-')
+  return [day, months[m - 1], y].join(' ')
+}
 export const time = (m) => [Math.floor(m / 60), m % 60].map((i) => ('0' + i).slice(-2)).join(':')
 export function last(series = [], minute) {
   let l = 0,

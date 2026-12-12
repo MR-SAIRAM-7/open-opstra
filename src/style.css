@@ -6,7 +6,8 @@
   font-variant-numeric: tabular-nums;
   --muted: #606672;
   --line: #e2e4e8;
-  --accent: #5941ce;
+  --accent: #2a55c7;
+  --accent-hover: #2146a8;
   --green: #087558;
   --red: #bc3644;
   --green-line: #109573;
@@ -19,8 +20,9 @@
   --secondary: #484e59;
   --control: #d6d9df;
   --raised: #f5f6f8;
-  --tint: #f1effc;
-  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --tint: #eef2fb;
+  --tint-line: #d6dff3;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 }
 * {
   box-sizing: border-box;
@@ -83,13 +85,14 @@ summary {
   transition:
     background-color 140ms var(--ease),
     color 140ms var(--ease),
-    border-color 140ms var(--ease);
+    border-color 140ms var(--ease),
+    transform 120ms var(--ease);
 }
 .tabs button:hover,
 .legend button:hover,
 .btRule button:hover,
 .more:hover {
-  color: var(--accent);
+  color: var(--ink);
 }
 .btRule button:hover,
 .more:hover {
@@ -128,17 +131,17 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 500;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 h2 {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 500;
 }
 strong,
 b {
-  font-weight: 600;
+  font-weight: 500;
 }
 .wrap {
   margin: auto;
@@ -173,7 +176,7 @@ svg.lucide {
 .field:hover,
 .clock:hover,
 .lots button:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--ink);
   background: var(--raised);
 }
 header {
@@ -185,14 +188,13 @@ header {
   gap: 24px;
 }
 .brand {
-  font-size: 21px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 500;
   gap: 8px;
   margin-right: 16px;
-  letter-spacing: -0.02em;
 }
 .brand img {
-  width: 36px;
+  width: 28px;
 }
 .nav a {
   display: flex;
@@ -207,7 +209,7 @@ header {
 }
 .nav a[aria-current],
 .nav a:hover {
-  color: var(--accent);
+  color: var(--ink);
 }
 .nav a[aria-current]:after,
 .tabs .on:after {
@@ -220,16 +222,18 @@ header {
   border-radius: 4px 4px 0 0;
   height: 2px;
 }
+.navEnd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .source {
   font-weight: 500;
   color: var(--secondary);
   border-right: 1px solid var(--line);
   font-size: 12px;
-  padding: 4px 20px 4px 0;
+  padding: 4px 12px 4px 0;
   gap: 8px;
-}
-.help {
-  margin-left: -12px;
 }
 .title {
   height: 80px;
@@ -255,17 +259,26 @@ header {
   padding: 0 16px;
   box-shadow: 0 1px 2px #1415180a;
 }
-.primary,
-.play {
+.primary {
   color: white;
   background: var(--accent);
   border-color: var(--accent);
-  box-shadow: 0 1px 2px #1415180a;
 }
-.btn.primary:hover:not(:disabled),
-.play:hover {
+.btn.primary:hover:not(:disabled) {
   color: white;
-  background: #4834ac;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.play {
+  color: white;
+  background: var(--ink);
+}
+.play:hover {
+  background: #33363f;
+}
+.btn:active:not(:disabled),
+.play:active {
+  transform: scale(0.97);
 }
 .panel {
   background: #fff;
@@ -370,8 +383,10 @@ header {
 }
 .clock {
   gap: 8px;
-  font-weight: 600;
-  border-radius: 5px;
+  height: 36px;
+  padding: 0 8px;
+  font-weight: 500;
+  border-radius: 8px;
   font-family: var(--mono);
   font-size: 16px;
 }
@@ -405,24 +420,32 @@ header {
   margin: 0;
 }
 .timeline input::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: 6px;
+  height: 4px;
+  border-radius: 2px;
   background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress));
 }
 .timeline input::-webkit-slider-thumb {
   appearance: none;
-  width: 15px;
-  height: 15px;
-  border-radius: 100%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
   background: var(--accent);
   margin-top: -6px;
   border: 2px solid white;
-  box-shadow: 0 1px 3px #10101440;
+  box-shadow: 0 1px 2px #14151833;
 }
 .timeline input::-moz-range-track {
   height: 4px;
-  border-radius: 6px;
+  border-radius: 2px;
   background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress));
+}
+.timeline input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid white;
+  box-shadow: 0 1px 2px #14151833;
 }
 .step {
   font-size: 13px;
@@ -453,7 +476,7 @@ header {
 .spot {
   gap: 8px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   border-left: 1px solid var(--line);
   padding-left: 12px;
   margin-left: 4px;
@@ -563,7 +586,7 @@ header {
 }
 .quote.atm {
   background: var(--tint);
-  border-block: 1px solid #ddd8f4;
+  border-block: 1px solid var(--tint-line);
 }
 .quote.atm .strike {
   background: var(--tint);
@@ -571,14 +594,13 @@ header {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 .atmMark {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
   background: var(--accent);
-  box-shadow: 0 0 0 1px white;
 }
 .quote:focus-within {
   outline: 1px solid var(--accent);
@@ -626,9 +648,9 @@ header {
   height: 24px;
   display: grid;
   place-items: center;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .buy {
   color: var(--green);
@@ -652,7 +674,7 @@ header {
   color: white;
 }
 .more {
-  color: var(--accent);
+  color: var(--secondary);
   font-size: 12px;
   padding: 12px;
   width: 100%;
@@ -683,7 +705,6 @@ header {
 }
 .tabs button.on {
   color: var(--ink);
-  font-weight: 600;
 }
 .tabs .on:after {
   height: 2px;
@@ -705,7 +726,7 @@ header {
   border-top: 2px solid var(--green-line);
 }
 .legend button i {
-  border-top: 2px dashed var(--accent);
+  border-top: 2px dashed var(--secondary);
 }
 .legend .off {
   opacity: 0.4;
@@ -727,6 +748,10 @@ header {
   font: 12px var(--mono);
   fill: var(--muted);
 }
+.plot text.spotLabel {
+  fill: var(--accent);
+  font-weight: 500;
+}
 .grid {
   stroke: var(--line);
   stroke-dasharray: 4 4;
@@ -738,8 +763,8 @@ header {
   position: absolute;
   top: 15%;
   border-radius: 8px;
-  width: 155px;
-  box-shadow: 0 8px 28px #17181a1a;
+  width: 160px;
+  box-shadow: 0 8px 24px #1415180f;
   border: 1px solid var(--line);
   padding: 12px;
   background: #fffffff5;
@@ -785,7 +810,7 @@ header {
   z-index: 10;
 }
 .positions {
-  min-height: 274px;
+  min-height: 272px;
 }
 .count {
   font-family: var(--mono);
@@ -835,13 +860,13 @@ header {
   gap: 4px;
   font-size: 12px;
   font-weight: 500;
-  border-radius: 6px;
+  border-radius: 8px;
   border: 1px solid var(--control);
 }
 .lots button {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--muted);
 }
 .lots svg.lucide {
@@ -873,14 +898,14 @@ header {
   color: var(--muted);
   font-size: 13px;
   height: 100%;
-  min-height: 145px;
+  min-height: 144px;
 }
 dialog {
   color: inherit;
   border: none;
   border-radius: 16px;
   width: min(460px, 94vw);
-  box-shadow: 0 8px 28px #17181a1a;
+  box-shadow: 0 8px 24px #1415180f;
   padding: 0;
 }
 dialog::backdrop {
@@ -888,7 +913,7 @@ dialog::backdrop {
   backdrop-filter: blur(2px);
 }
 .dialogInner {
-  padding: 24px 24px 24px;
+  padding: 24px;
 }
 .dialogHead,
 .dialogActions {
@@ -896,7 +921,7 @@ dialog::backdrop {
   margin-bottom: 20px;
 }
 .dialogHead h2 {
-  font-size: 19px;
+  font-size: 18px;
 }
 .dialogActions,
 form {
@@ -979,15 +1004,15 @@ dialog p {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent);
+  color: var(--secondary);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .library small {
   font-size: 13px;
   color: var(--muted);
 }
-.sessionLink:hover {
+.sessionLink:hover .resume {
   color: var(--accent);
 }
 .library .icon:hover {
@@ -1007,7 +1032,7 @@ dialog p {
 .busy {
   position: fixed;
   inset: 0;
-  background: #f6f7fbd9;
+  background: #f6f7f8d9;
   z-index: 20;
   display: grid;
   place-items: center;
@@ -1016,7 +1041,7 @@ dialog p {
 .toast {
   background: var(--ink);
   color: white;
-  box-shadow: 0 1px 2px #1415180a;
+  box-shadow: 0 8px 24px #1415180f;
   gap: 12px;
   padding: 12px 20px;
   border-radius: 8px;
@@ -1050,7 +1075,7 @@ dialog p {
     height: 64px;
   }
   .workspace {
-    grid-template-rows: clamp(310px, calc(100dvh - 489px), 390px) auto;
+    grid-template-rows: clamp(312px, calc(100dvh - 488px), 392px) auto;
   }
   .cardTitle,
   .chartHead {
@@ -1060,7 +1085,7 @@ dialog p {
     min-height: 40px;
   }
   .positions {
-    min-height: 242px;
+    min-height: 240px;
   }
   .metrics {
     padding: 12px 0;
@@ -1090,7 +1115,7 @@ dialog p {
   }
   .side {
     padding: 0 4px;
-    gap: 1px;
+    gap: 2px;
   }
   .actions {
     gap: 4px;
@@ -1163,7 +1188,7 @@ dialog p {
   }
   .workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: 367px auto 600px;
+    grid-template-rows: 368px auto 600px;
   }
   .chart {
     grid-row: 1;
@@ -1332,7 +1357,7 @@ dialog p {
     min-height: 40px;
   }
   .positions {
-    min-height: 250px;
+    min-height: 248px;
   }
   .expanded {
     inset: 2%;
@@ -1502,8 +1527,7 @@ dialog p {
 
 @media (max-width: 1240px) {
   .atmMark {
-    width: 6px;
-    height: 6px;
+    height: 12px;
   }
   .quote.atm .strike {
     gap: 2px;
@@ -1511,8 +1535,7 @@ dialog p {
 }
 @media (max-width: 1000px) {
   .atmMark {
-    width: 8px;
-    height: 8px;
+    height: 16px;
   }
   .field + .field:before {
     top: 6px;
@@ -1535,9 +1558,6 @@ dialog p {
   }
   .nav .brand span {
     display: none;
-  }
-  .nav .help {
-    margin-left: 0;
   }
   .nav a {
     font-size: 12px;
@@ -1579,8 +1599,7 @@ dialog p {
     grid-row: 2;
   }
   .atmMark {
-    width: 6px;
-    height: 6px;
+    height: 12px;
   }
   .quote.atm .strike {
     gap: 2px;

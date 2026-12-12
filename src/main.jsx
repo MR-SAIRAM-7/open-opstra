@@ -21,6 +21,8 @@ import {
   Check,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
 import './style.css'
 import Chart from './Chart.jsx'
 import Backtest from './Backtest.jsx'
@@ -502,20 +504,22 @@ function App() {
             Saved sessions
           </a>
           <div className="spacer" />
-          <span
-            className="source"
-            title={
-              testing
-                ? 'NSE option closes and Upstox daily index prices'
-                : 'Historical candles from Upstox'
-            }
-          >
-            <History />
-            {testing ? 'Upstox + NSE' : 'Upstox history'}
-          </span>
-          <button className="icon help" title="Simulator help" onClick={() => show('help')}>
-            <CircleHelp />
-          </button>
+          <div className="navEnd">
+            <span
+              className="source"
+              title={
+                testing
+                  ? 'NSE option closes and Upstox daily index prices'
+                  : 'Historical candles from Upstox'
+              }
+            >
+              <History />
+              {testing ? 'Upstox + NSE' : 'Upstox history'}
+            </span>
+            <button className="icon help" title="Simulator help" onClick={() => show('help')}>
+              <CircleHelp />
+            </button>
+          </div>
         </nav>
       </header>
       <main className="wrap">

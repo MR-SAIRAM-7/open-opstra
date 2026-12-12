@@ -8,7 +8,8 @@ function nice(value) {
 }
 const positive = 'var(--green-line)',
   negative = 'var(--red-line)',
-  purple = 'var(--accent)'
+  accent = 'var(--accent)',
+  model = 'var(--secondary)'
 export default function Chart({ data, legs, snap, book, expanded, setExpanded }) {
   const { spot, minute } = snap
   const { expiry, current, live, total, roots, max, min } = book
@@ -22,10 +23,10 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
     obs.observe(ref.current)
     return () => obs.disconnect()
   }, [])
-  const left = 61,
-    right = w - 23,
-    top = 29,
-    bottom = h - 29
+  const left = 60,
+    right = w - 24,
+    top = 28,
+    bottom = h - 28
   const center = snap.atm
   const half = Math.max(
     (data.strikes[1] - data.strikes[0] || 50) * 8,
@@ -129,15 +130,9 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
           >
             <defs>
               {['gain', 'loss'].map((id, i) => (
-                <g key={id}>
-                  <linearGradient id={id} x1="0%" y1={i ? '100%' : '0%'} x2="0%" y2={i ? '0%' : '100%'}>
-                    <stop offset="0%" stopColor={i ? negative : positive} stopOpacity=".24" />
-                    <stop offset="100%" stopColor={i ? negative : positive} stopOpacity=".035" />
-                  </linearGradient>
-                  <clipPath id={id + 'Clip'}>
-                    <rect x="0" width={w} y={i ? zero : 0} height={i ? h - zero : zero} />
-                  </clipPath>
-                </g>
+                <clipPath key={id} id={id + 'Clip'}>
+                  <rect x="0" width={w} y={i ? zero : 0} height={i ? h - zero : zero} />
+                </clipPath>
               ))}
             </defs>
             {ticks.map((t) => (
@@ -158,42 +153,33 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
             ))}
             {['gain', 'loss'].map((id, i) => (
               <g key={id} clipPath={`url(#${id}Clip)`}>
-                <path fill={`url(#${id})`} d={line(1) + `L${x(xs.at(-1))} ${zero}H${left}Z`} />
+                <path
+                  fill={i ? negative : positive}
+                  fillOpacity=".1"
+                  d={line(1) + `L${x(xs.at(-1))} ${zero}H${left}Z`}
+                />
                 <path
                   fill="none"
                   stroke={i ? negative : positive}
                   strokeLinejoin="round"
-                  strokeWidth="2.4"
+                  strokeWidth="2"
                   d={line(1)}
                 />
               </g>
             ))}
             {!history && showModel && (
-              <path stroke={purple} strokeWidth="2.1" strokeDasharray="5 4" fill="none" d={line(2)} />
+              <path stroke={model} strokeWidth="1.5" strokeDasharray="4 4" fill="none" d={line(2)} />
             )}
             {!history &&
               roots
                 .filter((r) => r >= start && r <= end)
                 .map((v) => (
-                  <circle key={v} cx={x(v)} cy={zero} r="3.4" stroke="white" fill="#526078" />
+                  <circle key={v} cx={x(v)} cy={zero} r="3.5" stroke="white" fill="#526078" />
                 ))}
             {!history && (
               <g>
-                <path
-                  stroke={purple}
-                  strokeOpacity=".72"
-                  strokeDasharray="3 4"
-                  d={`M${x(anchor)} 24V${bottom}`}
-                />
-
-                <rect x={x(anchor) - 62} y={0} width="124" height="24" fill="var(--tint)" rx="6" />
-                <circle cx={x(anchor) - 49} cy="12" r="4" fill={purple} />
-                <text
-                  x={x(anchor) + 6}
-                  y="16"
-                  textAnchor="middle"
-                  style={{ fill: purple, fontWeight: 600 }}
-                >
+                <path stroke={accent} d={`M${x(anchor)} ${top - 4}V${bottom}`} />
+                <text x={x(anchor)} y="16" textAnchor="middle" className="spotLabel">
                   Spot {num(spot)}
                 </text>
                 {showModel && (
@@ -203,7 +189,7 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
                     r="4"
                     stroke="white"
                     strokeWidth="1.5"
-                    fill={purple}
+                    fill={accent}
                   />
                 )}
               </g>
