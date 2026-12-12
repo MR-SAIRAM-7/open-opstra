@@ -7,7 +7,7 @@
 .btRule,
 .btSummary span {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .btSettings,
 .btSummary,
@@ -17,16 +17,16 @@
   margin-bottom: var(--gap);
 }
 .btSettings {
-  padding: 18px 20px 0;
+  padding: 20px 20px 0;
 }
 .btInputs {
   display: grid;
-  grid-template-columns: 1fr 1.25fr 1.65fr 1.25fr 1.25fr 0.55fr 0.8fr;
-  gap: 14px;
+  grid-template-columns: 1fr 1.2fr 1.7fr 1.32fr 1.32fr 0.6fr 0.9fr;
+  gap: 12px;
 }
 .btInputs label {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   font-weight: 500;
   min-width: 0;
 }
@@ -34,13 +34,13 @@
 .btSettings select {
   min-width: 0;
   background: white;
-  border: 1px solid #dae0ec;
-  border-radius: 7px;
-  padding: 7px 9px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  padding: 8px 8px;
   font-size: 13px;
-  color: #1f2b43;
-  min-height: 37px;
-  font-weight: 550;
+  color: var(--ink);
+  min-height: 36px;
+  font-weight: 500;
 }
 .btSettings select {
   cursor: pointer;
@@ -55,8 +55,8 @@
 }
 .btRule {
   border-top: 1px solid var(--line);
-  padding: 13px 0;
-  margin-top: 17px;
+  padding: 12px 0;
+  margin-top: 16px;
   align-items: center;
   gap: 20px;
   line-height: 1.6;
@@ -66,37 +66,57 @@
   font-weight: 600;
   flex: none;
 }
-.btRule span {
-  white-space: pre-wrap;
+.btLegList {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 0;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.btLegList span {
+  white-space: nowrap;
+  padding-inline: 12px;
+  border-left: 1px solid var(--line);
+}
+.btLegList b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.btRule small {
+  margin-left: auto;
+  font-size: 12px;
+  flex: none;
 }
 .btCustom {
   gap: 12px;
-  padding: 5px 0 16px;
+  padding: 4px 0 16px;
   flex-wrap: wrap;
 }
 .btCustom > div {
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 .btCustom select {
   font-size: 12px;
   padding: 4px;
 }
 .btSummary {
-  padding: 18px 0;
+  padding: 20px 0;
 }
 .btSummary > div {
   flex: 1;
-  padding: 0 22px;
+  padding: 0 24px;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 .btSummary > div + div {
   border-left: 1px solid var(--line);
 }
 .btSummary b {
-  font-size: clamp(16px, 1.4vw, 22px);
-  letter-spacing: -0.5px;
+  font-size: clamp(16px, 1.45vw, 22px);
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .btPanels {
   display: grid;
@@ -104,7 +124,7 @@
   gap: var(--gap);
 }
 .btCurve .chartHead {
-  height: 50px;
+  height: 52px;
 }
 .btPlot {
   position: relative;
@@ -112,12 +132,12 @@
   cursor: crosshair;
   height: 244px;
 }
-.btPlot text {
-  font-size: 11px;
-  fill: #68758a;
-}
 .btAnnual h2 {
-  padding: 16px 19px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  font-size: 14px;
 }
 .btAnnual > div,
 .btLog > div:last-child {
@@ -137,23 +157,23 @@
 }
 .bt th,
 .bt td {
-  padding: 11px 17px;
+  padding: 12px 16px;
 }
 .bt th {
   position: sticky;
   top: 0;
-  background: #f7f8fc;
-  color: #65718a;
+  background: var(--raised);
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 540;
+  font-weight: 500;
 }
 .bt td {
-  border-top: 1px solid #edf0f6;
-  font-weight: 490;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
   vertical-align: top;
 }
 .bt td:last-child {
-  font-weight: 610;
+  font-weight: 500;
 }
 .bt td:first-child,
 .bt th:first-child,
@@ -161,17 +181,21 @@
   text-align: left;
 }
 .bt tr:hover {
-  background: #fbfaff;
+  background: var(--raised);
 }
 .bt summary {
   cursor: pointer;
 }
 .btLog summary {
-  color: var(--accent);
-  font-weight: 560;
+  font-weight: 500;
+  color: var(--secondary);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+.btLog summary:is(:hover, :focus-visible),
+.btLog details[open] summary {
+  color: var(--accent);
 }
 .btLog details[open] svg {
   transform: rotate(180deg);
@@ -179,94 +203,177 @@
 .btLog small {
   display: block;
   margin-top: 8px;
-  color: #55627a;
+  color: var(--secondary);
 }
 .btLog .btn {
   height: 32px;
 }
 .btMissing {
   background: #fff7e8;
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 12px 16px;
   color: #885115;
   font-size: 13px;
 }
 .btMissing p {
-  padding: 6px;
+  padding: 8px;
 }
 .btNotes {
   line-height: 1.65;
 }
-@media (max-width: 1180px) {
+
+@media (max-width: 1280px) {
   .btInputs {
-    grid-template-columns: 1.1fr 1.1fr 1.35fr 1fr;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .btInputs label {
+    grid-column: span 3;
+  }
+  .btInputs label:nth-child(3) {
+    grid-column: span 6;
   }
   .btSummary > div {
-    padding: 0 14px;
+    padding: 0 16px;
   }
   .btPanels {
-    grid-template-columns: 1.35fr 1fr;
+    grid-template-columns: 1.5fr 1fr;
   }
   .bt td,
   .bt th {
-    padding: 11px;
+    padding: 12px;
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 920px) {
+  .btSettings {
+    padding: 16px 16px 0;
+  }
   .btInputs {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .btInputs label {
+    grid-column: span 2;
+  }
+  .btInputs label:nth-child(3) {
+    grid-column: span 4;
+  }
+  .btSettings input,
+  .btSettings select {
+    font-size: 12px;
+    padding: 4px;
   }
   .btPanels {
     grid-template-columns: 1fr;
   }
-  .btSummary {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    row-gap: 15px;
+  .btSummary > div {
+    padding: 0 12px;
   }
-  .btSummary > div:nth-child(4) {
-    border: none;
+  .btSummary b {
+    font-size: 15px;
   }
-  .nav {
-    gap: 14px;
+  .btSummary > div:last-child {
+    flex: 0.7;
   }
-  .nav a {
-    font-size: 12px;
+  .btRule {
+    gap: 8px;
+    flex-wrap: wrap;
   }
-  .nav .source {
-    display: none;
+  .btRule small {
+    font-size: 11px;
+  }
+  .btLegList {
+    gap: 4px 0;
+    flex: 1;
+    min-width: 220px;
+  }
+  .btLegList span {
+    padding-inline: 8px;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 760px) {
+  .btSummary > div {
+    padding: 0 8px;
+  }
+  .btSummary span {
+    font-size: 12px;
+  }
+  .btSummary b {
+    font-size: 14px;
+  }
+  .btRule small {
+    flex-basis: 100%;
+    text-align: right;
+  }
+  .btInputs label:nth-child(6) {
+    grid-column: span 1;
+  }
+  .btInputs label:last-child {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 640px) {
   .btInputs {
     grid-template-columns: 1fr 1fr;
-    gap: 11px;
+    gap: 12px;
+  }
+  .btInputs label:nth-child(n) {
+    grid-column: span 1;
   }
   .btInputs label:nth-child(3) {
     grid-column: 1/-1;
   }
   .btSettings {
-    padding: 13px 12px 0;
+    padding: 12px 12px 0;
   }
-  .btSettings input,
-  .btSettings select {
-    font-size: 12px;
-    padding: 5px;
-    max-width: 100%;
+  .btInputs input,
+  .btInputs select {
+    width: 100%;
   }
   .btSummary {
+    display: grid;
     grid-template-columns: 1fr 1fr;
+    row-gap: 16px;
   }
-  .btSummary > div:nth-child(odd) {
+  .btSummary > div {
+    padding: 0 12px;
+    gap: 4px;
+  }
+  .btSummary > div:first-child {
+    grid-column: 1/-1;
+  }
+  .btSummary > div:first-child b {
+    font-size: 21px;
+  }
+  .btSummary > div:nth-child(even) {
     border: none;
   }
-  .btSummary > div:nth-child(4) {
-    border-left: 1px solid var(--line);
-  }
   .btRule {
-    gap: 10px;
     align-items: flex-start;
-    font-size: 11px;
+    gap: 12px;
+  }
+  .btLegList {
+    flex-basis: 100%;
+    order: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .btLegList span {
+    padding: 0;
+    border: 0;
+  }
+  .btRule small {
+    flex-basis: auto;
+  }
+  .btCustom > div {
+    width: 100%;
+    gap: 4px;
+  }
+  .btCustom select {
+    flex: 1;
+  }
+  .btCustom select:nth-child(3) {
+    flex: 1.6;
   }
   .btPeriod {
     font-size: 11px;
@@ -275,38 +382,13 @@
     margin-inline: 0;
   }
   .bt .title {
-    gap: 3px;
+    gap: 4px;
   }
   .btAnnual td,
   .btAnnual th {
-    padding: 10px 8px;
+    padding: 12px 8px;
   }
-  .nav {
-    gap: 10px;
-  }
-  .nav .brand {
-    font-size: 0;
-    gap: 0;
-  }
-  .nav .spacer {
-    min-width: 1px;
-  }
-  .nav .help {
-    margin-left: 0;
-  }
-  .nav a {
-    font-size: 11px;
-    white-space: nowrap;
-  }
-}
-@media (max-width: 380px) {
-  .nav {
-    gap: 7px;
-  }
-  .nav a {
-    font-size: 10.5px;
-  }
-  .nav .brand img {
-    width: 22px;
+  .btAnnual table {
+    font-size: 12px;
   }
 }

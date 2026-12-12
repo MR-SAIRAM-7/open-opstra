@@ -17,9 +17,14 @@ function Curve({ trades }) {
   }, [])
   const values = [0, ...trades.map((t) => t[mode])]
   const low = Math.min(...values),
-    high = Math.max(...values)
-  const scale = Math.max(high - low, 1)
-  const color = mode === 'equity' ? '#6249e9' : '#e84759'
+    peak = Math.max(...values)
+  const rough = Math.max(peak - low, 1) / 4
+  const unit = 10 ** Math.floor(Math.log10(rough))
+  const step = unit * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((n) => unit * n >= rough)
+  const high = Math.ceil(peak / step) * step
+  const steps = Math.max(1, Math.ceil(peak / step) - Math.floor(low / step))
+  const scale = step * steps
+  const color = mode === 'equity' ? 'var(--accent)' : 'var(--red-line)'
   const x = (i) => 62 + (i * (width - 99)) / Math.max(trades.length, 1)
   const y = (n) => 18 + (185 * (high - n)) / scale
   const path = values.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join(' ')
@@ -57,28 +62,40 @@ function Curve({ trades }) {
                 <stop offset="1" stopColor={color} stopOpacity=".03" />
               </linearGradient>
             </defs>
-            {[0, 1, 2, 3, 4].map((i) => {
-              const n = high - (scale * i) / 4
+            {Array.from({ length: steps + 1 }, (_, i) => {
+              const n = high - step * i
               return (
                 <g key={i}>
                   <path className="grid" d={'M62 ' + y(n) + 'H' + (width - 37)} />
                   <text x="53" y={y(n) + 4} textAnchor="end">
-                    {Math.abs(n) >= 1000 ? num(n / 1000, 1) + 'k' : num(n, scale < 10 ? 2 : 0)}
+                    {Math.abs(n) >= 1000
+                      ? num(n / 1000, n % 1000 ? 1 : 0) + 'k'
+                      : num(n, scale < 10 ? 2 : 0)}
                   </text>
                 </g>
               )
             })}
-            {trades.map(
-              (t, i) =>
-                i % Math.ceil(trades.length / marks) === 0 && (
-                  <text key={t.month} x={x(i + 1)} y={228} textAnchor="middle">
-                    {monthLabel(t.month)}
-                  </text>
-                ),
-            )}
+            {Array.from({ length: Math.min(marks, trades.length) }, (_, i) => {
+              const count = Math.min(marks, trades.length)
+              const j =
+                count === 1 ? trades.length - 1 : Math.round((i * (trades.length - 1)) / (count - 1))
+              return (
+                <text key={trades[j].month} x={x(j + 1)} y={228} textAnchor="middle">
+                  {monthLabel(trades[j].month)}
+                </text>
+              )
+            })}
             <path fill="url(#btFill)" d={path + ' V' + y(0) + ' H62Z'} />
             <path className="baseline" d={'M62 ' + y(0) + 'H' + (width - 37)} />
             <path stroke={color} strokeWidth={2.3} fill="none" d={path} strokeLinejoin="round" />
+            <circle
+              cx={x(trades.length)}
+              cy={y(values.at(-1))}
+              r="4"
+              stroke="white"
+              strokeWidth="1.5"
+              fill={color}
+            />
             {point && (
               <g>
                 <path d={'M' + x(idx) + ' 18V203'} stroke="#9299ac" strokeDasharray="4 4" />
@@ -91,10 +108,10 @@ function Curve({ trades }) {
           <div className="tooltip" style={{ left: Math.max(0, Math.min(width - 160, x(idx) - 77)) }}>
             <b>{date(point.expiry)}</b>
             <div>
-              {mode === 'equity' ? 'Total' : 'Drawdown'} <strong>{money(point[mode])}</strong>
+              {mode === 'equity' ? 'Total' : 'Drawdown'} <strong>{money(point[mode], 2)}</strong>
             </div>
             <div>
-              Trade <strong className={tone(point.pnl)}>{money(point.pnl)}</strong>
+              Trade <strong className={tone(point.pnl)}>{money(point.pnl, 2)}</strong>
             </div>
           </div>
         )}
@@ -267,7 +284,7 @@ function Workspace({ history }) {
   return (
     <>
       <div className="title">
-        <h1>Options Backtest</h1>
+        <h1>Options backtest</h1>
         <span className="tag">Monthly expiry</span>
         <div className="spacer" />
         <span className="btPeriod">
@@ -334,11 +351,12 @@ function Workspace({ history }) {
             />
           </label>
           <label>
-            ₹ / leg / lot
+            Round trip ₹
             <input
               type="number"
               min="0"
               max="100000"
+              aria-label="Round-trip cost per leg per lot in rupees"
               step="any"
               value={config.cost}
               onChange={(e) => patch({ cost: e.target.value === '' ? '' : +e.target.value })}
@@ -350,19 +368,15 @@ function Workspace({ history }) {
             <SlidersHorizontal size={15} />
             {custom ? 'Hide' : 'Edit'} legs
           </button>
-          <span>
-            {config.legs
-              .map(
-                ([offset, type, side]) =>
-                  (side === 1 ? 'Buy' : 'Sell') +
-                  ' ' +
-                  type +
-                  ' ATM' +
-                  (offset > 0 ? '+' : '') +
-                  (offset ? offset * step : ''),
-              )
-              .join('   ·   ')}
-          </span>
+          <div className="btLegList">
+            {config.legs.map(([offset, type, side], i) => (
+              <span key={i}>
+                <b>{side === 1 ? 'Buy' : 'Sell'}</b> {type} ATM{offset > 0 ? '+' : ''}
+                {offset ? offset * step : ''}
+              </span>
+            ))}
+          </div>
+          <small>Cost per leg per lot</small>
         </div>
         {custom && (
           <div className="btCustom">

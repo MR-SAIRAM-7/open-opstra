@@ -7,8 +7,6 @@ import {
   Trash2,
   LogOut,
   Layers,
-  ArrowUpRight,
-  ArrowDownRight,
   SlidersHorizontal,
 } from 'lucide-react'
 import { num, money, tone, presets, time } from './engine.js'
@@ -23,6 +21,7 @@ function Side({ type, strike, snap, add, maxOI, metric }) {
           key={side}
           disabled={!fresh}
           title={(side === 1 ? 'Buy ' : 'Sell ') + strike + ' ' + type}
+          aria-label={(side === 1 ? 'Buy ' : 'Sell ') + strike + ' ' + type}
           onClick={() => add(strike, type, side)}
           className={side === 1 ? 'buy' : 'sell'}
         >
@@ -110,16 +109,15 @@ export function Chain({ data, snap, add, more }) {
   }, [])
   const maxOI = Math.max(1, ...Object.values(snap.quotes).map((q) => q.oi || 0))
   const diff = snap.spot - data.open
-  const Arrow = diff >= 0 ? ArrowUpRight : ArrowDownRight
   return (
     <section className="panel chain">
       <div className="cardTitle">
-        <h2>Option Chain</h2>
+        <h2>Option chain</h2>
         <div className="spot" title="Spot and change since session open">
           {num(snap.spot)}{' '}
           <span className={tone(diff)}>
-            <Arrow size={15} />
-            {num((Math.abs(diff) / data.open) * 100)}%
+            {diff > 0 ? '+' : ''}
+            {num((diff / data.open) * 100)}% <small>since open</small>
           </span>
         </div>
         <div className="spacer" />
@@ -136,8 +134,8 @@ export function Chain({ data, snap, add, more }) {
       </div>
       <div className="chainBody">
         <div className="groupHead">
-          <b>CALLS</b>
-          <b>PUTS</b>
+          <b>Calls</b>
+          <b>Puts</b>
         </div>
         <div className="columns row">
           <div className="side CE">
@@ -170,6 +168,7 @@ export function Chain({ data, snap, add, more }) {
               >
                 <Side type="CE" {...props} />
                 <b className="strike" title={strike === snap.atm ? 'At the money' : undefined}>
+                  {strike === snap.atm && <span className="atmMark" aria-label="At the money" />}
                   {num(strike, 0)}
                 </b>
                 <Side type="PE" {...props} />
@@ -196,7 +195,7 @@ export function Positions({ rows, lot, change, close, remove, preset, clear }) {
         <div className="spacer" />
         <label className="select preset">
           <Layers size={15} />
-          Strategies
+          Add strategy
           <ChevronDown size={14} />
           <select aria-label="Add strategy" value="" onChange={(e) => preset(e.target.value)}>
             <option value="" disabled>
@@ -220,7 +219,7 @@ export function Positions({ rows, lot, change, close, remove, preset, clear }) {
           <span>P&L</span>
           <span />
         </div>
-        {!rows.length && <div className="empty">Select B or S in the chain, or add a strategy.</div>}
+        {!rows.length && <div className="empty">Choose B to buy or S to sell, or add a strategy</div>}
         {rows.map((l) => (
           <div className={'position ' + (l.pending ? 'pending' : '')} key={l.i}>
             <div className="contract">

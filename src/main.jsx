@@ -8,7 +8,6 @@ import {
   RotateCcw,
   Bookmark,
   ChevronDown,
-  CalendarDays,
   ArrowRight,
   SkipBack,
   SkipForward,
@@ -56,12 +55,8 @@ function ReplayControls({ data, minute, seek, playing, setPlaying, step, setStep
     <div className="panel controls">
       <div className="fields">
         <label className="field select underlying">
-          <svg width="24" height="22" viewBox="0 0 24 22" aria-hidden="true">
-            <path d="M1 18 8 4h5L6 18" fill="#f39b40" />
-            <path d="M8 18 15 4h5l-7 14" fill="#5169e5" />
-            <path d="M15 18 22 4l1 8-3 6" fill="#12aa83" />
-          </svg>
-          {indices[symbol]}
+          <small>Index</small>
+          <span>{indices[symbol]}</span>
           <ChevronDown />
           <select
             aria-label="Underlying"
@@ -76,7 +71,7 @@ function ReplayControls({ data, minute, seek, playing, setPlaying, step, setStep
           </select>
         </label>
         <label className="field select date">
-          <CalendarDays />
+          <small>Replay date</small>
           <span>{date(day)}</span>
           <ChevronDown />
           <input
@@ -89,8 +84,8 @@ function ReplayControls({ data, minute, seek, playing, setPlaying, step, setStep
           />
         </label>
         <label className="field select expiry">
-          <span>Expiry</span>
-          {date(expiry)}
+          <small>Expiry</small>
+          <span>{date(expiry)}</span>
           <ChevronDown />
           <select
             aria-label="Expiry"
@@ -208,6 +203,7 @@ function Dialog({ close, title, children }) {
 }
 
 const savedPath = '/savedsessions'
+const sessionName = (data, minute) => [data.symbol, date(data.day), time(minute)].join(' · ')
 const currentPath = () => location.pathname.replace(/\/$/, '') || '/'
 
 function SavedSessions({ choose, confirmAction, back }) {
@@ -244,7 +240,7 @@ function SavedSessions({ choose, confirmAction, back }) {
   return (
     <>
       <div className="title">
-        <h1>Saved Sessions</h1>
+        <h1>Saved sessions</h1>
         {sessions && <span className="count">{sessions.length}</span>}
       </div>
       {failure && (
@@ -260,9 +256,9 @@ function SavedSessions({ choose, confirmAction, back }) {
         <section className="panel libraryEmpty">
           <FolderOpen size={32} />
           <h2>No saved sessions yet</h2>
-          <p>Use Save Session in the simulator to keep your positions and replay time here.</p>
+          <p>Save a session in the simulator to revisit your positions and replay time</p>
           <button className="btn primary" onClick={back}>
-            Open Simulator <ArrowRight />
+            Open simulator <ArrowRight />
           </button>
         </section>
       )}
@@ -272,9 +268,10 @@ function SavedSessions({ choose, confirmAction, back }) {
             <div key={s._id}>
               <button className="sessionLink" onClick={() => choose(s)}>
                 <span>
-                  <strong>{s.name}</strong>
+                  <strong>{s.name === sessionName(s, s.minute) ? indices[s.symbol] : s.name}</strong>
                   <small>
-                    {indices[s.symbol]} · {date(s.day)} · {time(s.minute)} IST
+                    {s.name !== sessionName(s, s.minute) && indices[s.symbol] + ' · '}
+                    {date(s.day)} · {time(s.minute)} IST
                   </small>
                 </span>
                 <small>
@@ -487,10 +484,10 @@ function App() {
   return (
     <>
       <header>
-        <div className="wrap nav">
+        <nav className="wrap nav" aria-label="Main">
           <div className="brand">
-            <img src="/strata.svg" alt="" />
-            Strata
+            <img src="/strata.svg" alt="Strata" />
+            <span aria-hidden="true">Strata</span>
           </div>
           <a href="/" aria-current={!savedPage && !testing ? 'page' : undefined} onClick={follow}>
             <Activity />
@@ -502,7 +499,7 @@ function App() {
           </a>
           <a href={savedPath} aria-current={savedPage ? 'page' : undefined} onClick={follow}>
             <FolderOpen />
-            Saved Sessions
+            Saved sessions
           </a>
           <div className="spacer" />
           <span
@@ -513,13 +510,13 @@ function App() {
                 : 'Historical candles from Upstox'
             }
           >
-            <i />
-            {testing ? 'Upstox + NSE' : 'Upstox data'}
+            <History />
+            {testing ? 'Upstox + NSE' : 'Upstox history'}
           </span>
           <button className="icon help" title="Simulator help" onClick={() => show('help')}>
             <CircleHelp />
           </button>
-        </div>
+        </nav>
       </header>
       <main className="wrap">
         {testing ? (
@@ -532,11 +529,8 @@ function App() {
         ) : (
           <>
             <div className="title">
-              <h1>Options Simulator</h1>
-              <span className="tag">
-                <History size={14} />
-                Historical replay
-              </span>
+              <h1>Options simulator</h1>
+              <span className="tag">Historical replay</span>
               <div className="spacer" />
               <button
                 className="btn"
@@ -561,12 +555,14 @@ function App() {
                 className="btn primary"
                 disabled={!data}
                 onClick={() => {
-                  setName(data.symbol + ' · ' + date(data.day) + ' · ' + time(minute))
+                  setName(sessionName(data, minute))
                   show('save')
                 }}
               >
                 <Bookmark />
-                Save Session
+                <span>
+                  Save<span className="saveSuffix"> session</span>
+                </span>
               </button>
             </div>
             {!modal && warning}
@@ -648,7 +644,7 @@ function App() {
                 />
               </label>
               <button className="btn primary" disabled={!name.trim() || saving}>
-                Save Session
+                Save session
               </button>
             </form>
           ) : modal === 'help' ? (

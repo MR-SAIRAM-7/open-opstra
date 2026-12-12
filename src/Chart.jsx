@@ -6,9 +6,9 @@ function nice(value) {
   const unit = 10 ** Math.floor(Math.log10(value))
   return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => unit * v >= value) * unit
 }
-const positive = '#0ba579',
-  negative = '#f05466',
-  purple = '#6c4cf4'
+const positive = 'var(--green-line)',
+  negative = 'var(--red-line)',
+  purple = 'var(--accent)'
 export default function Chart({ data, legs, snap, book, expanded, setExpanded }) {
   const { spot, minute } = snap
   const { expiry, current, live, total, roots, max, min } = book
@@ -35,7 +35,7 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
   const start = history ? data.spot[0][0] : Math.max(0, center - 3 * step)
   const end = history ? Math.max(minute, start + 1) : center + 3 * step
   const x = (v) => left + ((v - start) / (end - start)) * (right - left)
-  const count = w < 510 ? 4 : 6
+  const count = Math.min(w < 360 ? 3 : w < 510 ? 4 : 6, end - start)
   const ticks = Array.from({ length: count + 1 }, (_, i) =>
     Math.round(start + ((end - start) * i) / count),
   )
@@ -74,10 +74,10 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
       <div className="chartHead">
         <div className="tabs">
           <button className={!history ? 'on' : ''} onClick={() => setHistory(false)}>
-            Payoff Graph
+            Payoff
           </button>
           <button className={history ? 'on' : ''} onClick={() => setHistory(true)}>
-            P&L Timeline
+            P&L timeline
           </button>
         </div>
         <div className="legend">
@@ -94,6 +94,7 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
               </span>
               <button
                 title="Toggle model estimate"
+                aria-pressed={showModel}
                 className={!showModel ? 'off' : ''}
                 onClick={() => setModel(!showModel)}
               >
@@ -118,7 +119,7 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
         onPointerMove={(e) => setHover(e.clientX - ref.current.getBoundingClientRect().left)}
       >
         {!active ? (
-          <div className="empty">Add a position from the option chain to see its payoff.</div>
+          <div className="empty">Add a position to see its payoff</div>
         ) : (
           <svg
             width={w}
@@ -178,16 +179,33 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
                 ))}
             {!history && (
               <g>
-                <path stroke="#4d556b" strokeDasharray="4 4" d={`M${x(anchor)} 24V${bottom}`} />
-                <rect x={x(anchor) - 54} y={1} width="108" height="22" fill="#263146" rx="5" />
+                <path
+                  stroke={purple}
+                  strokeOpacity=".72"
+                  strokeDasharray="3 4"
+                  d={`M${x(anchor)} 24V${bottom}`}
+                />
+
+                <rect x={x(anchor) - 62} y={0} width="124" height="24" fill="var(--tint)" rx="6" />
+                <circle cx={x(anchor) - 49} cy="12" r="4" fill={purple} />
                 <text
-                  x={x(anchor)}
+                  x={x(anchor) + 6}
                   y="16"
                   textAnchor="middle"
-                  style={{ fill: 'white', fontWeight: 550 }}
+                  style={{ fill: purple, fontWeight: 600 }}
                 >
                   Spot {num(spot)}
                 </text>
+                {showModel && (
+                  <circle
+                    cx={x(anchor)}
+                    cy={y(total)}
+                    r="4"
+                    stroke="white"
+                    strokeWidth="1.5"
+                    fill={purple}
+                  />
+                )}
               </g>
             )}
             {val && (
@@ -205,7 +223,10 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
           </svg>
         )}
         {val && active && (
-          <div className="tooltip" style={{ left: x(val[0]) + (x(val[0]) > w / 2 ? -166 : 12) }}>
+          <div
+            className="tooltip"
+            style={{ left: Math.max(0, Math.min(w - 160, x(val[0]) + (x(val[0]) > w / 2 ? -172 : 12))) }}
+          >
             <b>{history ? time(val[0]) + ' IST' : num(val[0])}</b>
             <div>
               {history ? 'P&L' : 'Expiry'} <strong className={tone(val[1])}>{money(val[1], 2)}</strong>
