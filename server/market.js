@@ -1,216 +1,212 @@
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises'
-import { gzipSync, gunzipSync } from 'node:zlib'
-import { setTimeout as wait } from 'node:timers/promises'
+import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
+import {
+  archive,
+  earliest,
+  indices,
+  isDate,
+  MarketError,
+  partition,
+  shiftDate,
+  today,
+} from './archive.js'
+import { dailyReport, shared, spotMonth } from './provider.js'
+import { catalogue, contracts, contractId, optionBars } from './optionArchive.js'
+export { api } from './provider.js'
+export { indices, isDate, MarketError, shiftDate, today } from './archive.js'
 
-export const indices = {
-  NIFTY: 'NSE_INDEX|Nifty 50',
-  BANKNIFTY: 'NSE_INDEX|Nifty Bank',
-  SENSEX: 'BSE_INDEX|SENSEX',
-  FINNIFTY: 'NSE_INDEX|Nifty Fin Service',
-}
-export const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10)
-export function isDate(s) {
-  return (
-    typeof s === 'string' &&
-    /^20\d\d-\d\d-\d\d$/.test(s) &&
-    Number.isFinite(Date.parse(s)) &&
-    new Date(s).toISOString().startsWith(s)
-  )
-}
-
-export class MarketError extends Error {}
-class NoSession extends MarketError {}
-const pending = new Map()
-const dir = '.data/market'
-async function cached(key, load) {
-  if (pending.has(key)) return pending.get(key)
-  const task = (async () => {
-    const path = dir + '/' + key + '.json.gz'
-    try {
-      return JSON.parse(gunzipSync(await readFile(path)))
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e
-    }
-    const data = await load()
-    await mkdir(dir, { recursive: true })
-    await writeFile(path + '.tmp', gzipSync(JSON.stringify(data)))
-    await rename(path + '.tmp', path)
-    return data
-  })()
-  pending.set(key, task)
-  try {
-    return await task
-  } finally {
-    pending.delete(key)
-  }
-}
-
-let nextCall = 0
-export async function api(path, params = {}) {
-  const token =
-    process.env.UPSTOX_ACCESS_TOKEN?.trim() ||
-    (await readFile('../.upstox_token', 'utf8').catch(() => '')).trim()
-  if (!token)
-    throw new MarketError(
-      'Set UPSTOX_ACCESS_TOKEN in simulator/.env or update the workspace .upstox_token file.',
-    )
-  const url = new URL('https://api.upstox.com/' + path)
-  url.search = new URLSearchParams(params)
-  const start = Math.max(nextCall, Date.now())
-  nextCall = start + 130
-  await wait(start - Date.now())
-  const res = await fetch(url, {
-    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
-    signal: AbortSignal.timeout(20000),
-    redirect: 'error',
-  }).catch(() => null)
-  if (!res) throw new MarketError('Upstox is unreachable. Check your connection and retry.')
-  const json = await res.json().catch(() => null)
-  const code = json?.errors?.[0]?.errorCode
-  if (code === 'UDAPI1149')
-    throw new MarketError(
-      'Expired contracts require Upstox Plus. Select a current expiry or a cached session.',
-    )
-  if (res.status === 401 || code === 'UDAPI100050')
-    throw new MarketError(
-      'Upstox token expired or invalid. Refresh .upstox_token or UPSTOX_ACCESS_TOKEN to load new data.',
-    )
-  if (res.status === 429) throw new MarketError('Upstox rate limit reached. Please retry later.')
-  if (!res.ok || !json?.data)
-    throw new MarketError(
-      'Upstox request failed (' + (code || res.status) + '). Check the date and expiry.',
-    )
-  return json.data
-}
-
-export async function expiries(symbol) {
-  const instrument_key = indices[symbol]
-  const date = today()
-  const results = await Promise.allSettled([
-    cached('past-' + symbol + date, () => api('v2/expired-instruments/expiries', { instrument_key })),
-    cached('active-' + symbol + date, async () => [
-      ...new Set((await api('v2/option/contract', { instrument_key })).map((c) => c.expiry)),
-    ]),
-  ])
-  const list = [...new Set(results.flatMap((r) => r.value || []))].sort()
-  if (!list.length) throw results[0].reason || new MarketError('No expiries found.')
-  return { list, warning: results.find((r) => r.reason)?.reason.message }
-}
-
-// Upstox timestamps label the beginning of each one-minute bar. Expose it at the close.
 export function bars(candles, day) {
-  return candles
-    .filter((c) => c[0].startsWith(day) && c[0].slice(11, 16) >= '09:15' && c[0].slice(11, 16) < '15:30')
-    .map((c) => [Number(c[0].slice(11, 13)) * 60 + Number(c[0].slice(14, 16)) + 1, c[4], c[6]])
-    .sort((a, b) => a[0] - b[0])
+  return partition(candles, day, day)[0]?.[1].map((c) => c.slice(0, 3)) || []
 }
-async function candles(key, day, expired = false) {
-  const id = encodeURIComponent(key)
-  const path = expired
-    ? 'v2/expired-instruments/historical-candle/' + id + '/1minute/'
-    : 'v3/historical-candle/' + id + '/minutes/1/'
-  return (await api(path + day + '/' + day)).candles
-}
-
-function session(symbol, day) {
-  return cached('index-' + symbol + day, async () => {
-    const raw = await candles(indices[symbol], day)
-    const spot = bars(raw, day)
-    if (!spot.length)
-      throw new NoSession(
-        'No index candles. Choose a trading day other than a weekend or exchange holiday.',
-      )
-    const open = raw.find((c) => c[0].slice(11, 16) === '09:15')?.[1] ?? spot[0][1]
-    return { spot, open }
-  })
-}
-
-export const shiftDate = (d, n) =>
-  new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
-const holidays = new Set()
-// The nearest completed session before (step -1) or after (step 1) `day`, never past the
-// expiry, looking at most ten calendar days away. Null when there is none.
-export async function adjacentSession(symbol, day, expiry, step) {
+function validate(symbol, day, mode = 'auto') {
   if (
+    typeof symbol !== 'string' ||
     !Object.hasOwn(indices, symbol) ||
     !isDate(day) ||
-    !isDate(expiry) ||
-    day > expiry ||
-    (step !== 1 && step !== -1)
+    day < earliest ||
+    day >= today() ||
+    !['auto', 'minute', 'daily', 'local'].includes(mode)
   )
-    throw new MarketError('Choose a completed trading day on or before the selected expiry.')
-  for (let i = 1; i <= 10; i++) {
-    const d = shiftDate(day, i * step)
-    if (d > expiry || d >= today()) break
-    if (holidays.has(symbol + d)) continue
+    throw new MarketError('Choose a completed trading day from January 2022 onwards.')
+}
+async function indexSession(symbol, day) {
+  const a = archive()
+  if (!a.has('spot', symbol, day)) await spotMonth(symbol, day)
+  return a.get('spot', symbol, day)
+}
+async function dailyBook(symbol, day) {
+  if (symbol === 'SENSEX')
+    throw new MarketError(
+      'SENSEX requires Upstox option minutes. The NSE archive only covers NSE indices.',
+    )
+  await dailyReport(day)
+  const book = archive().get('daily', symbol, day)
+  if (!book) throw new MarketError('No NSE option trades for this index on ' + day + '.')
+  return book
+}
+export async function expiries(symbol, day, mode = 'auto') {
+  if (day === undefined) {
+    if (typeof symbol !== 'string' || !Object.hasOwn(indices, symbol))
+      throw new MarketError('Invalid symbol.')
+    return catalogue(symbol)
+  }
+  validate(symbol, day, mode)
+  if (!(await indexSession(symbol, day)))
+    throw new MarketError('No session on ' + day + '. Select a trading day in History.')
+  if (mode === 'auto' || mode === 'local') {
+    const list = archive().get('imported', symbol, day)
+    if (list?.length) return { list, mode: 'local' }
+    if (mode === 'local') throw new MarketError('No imported option chain for this session.')
+  }
+  let result
+  if (mode !== 'daily') {
     try {
-      await session(symbol, d)
-      return d
+      result = await catalogue(symbol)
     } catch (e) {
-      if (!(e instanceof NoSession)) throw e
-      holidays.add(symbol + d)
+      if (mode === 'minute' || symbol === 'SENSEX') throw e
     }
+    if (result) {
+      const list = result.list.filter((d) => d >= day)
+      if (list.length && (day >= result.list[0] || list[0] <= shiftDate(day, 7) || mode === 'minute')) {
+        if (list[0] > shiftDate(day, 100))
+          throw new MarketError('No nearby Upstox expiries. First listed expiry is ' + list[0] + '.')
+        return { ...result, list, mode: 'minute' }
+      }
+      if (mode === 'minute' || symbol === 'SENSEX')
+        throw new MarketError(
+          'No nearby Upstox expiries. First listed expiry is ' + result.list[0] + '.',
+        )
+    }
+  }
+  const daily = await dailyBook(symbol, day)
+  return { list: Object.keys(daily).sort(), mode: 'daily' }
+}
+export async function adjacentSession(symbol, day, expiry, step, mode = 'auto') {
+  validate(symbol, day, mode)
+  if (!isDate(expiry) || day > expiry || ![1, -1].includes(step))
+    throw new MarketError('Invalid session boundary.')
+  for (let i = 1; i <= 15; i++) {
+    const d = shiftDate(day, i * step)
+    if (d < earliest || d > expiry || d >= today()) break
+    if (await indexSession(symbol, d)) return d
   }
   return null
 }
-
-export async function replay(symbol, day, expiry, center = 0) {
-  if (
-    !Object.hasOwn(indices, symbol) ||
-    !isDate(day) ||
-    !isDate(expiry) ||
-    day >= today() ||
-    day > expiry ||
-    !Number.isInteger(center) ||
-    center < 0 ||
-    center > 1000000
-  )
-    throw new MarketError('Choose a completed trading day on or before the selected expiry.')
-  return cached(['session', symbol, day, expiry, center].join('-'), async () => {
-    const instrument_key = indices[symbol]
-    const index = await session(symbol, day)
-    const expired = expiry < today()
-    const rows = await cached('instruments-' + symbol + expiry + '-' + expired, async () => {
-      const prefix = expired ? 'v2/expired-instruments/' : 'v2/'
-      const all = await api(prefix + 'option/contract', { instrument_key, expiry_date: expiry })
-      const rows = all.filter((c) => c.expiry === expiry)
-      if (!rows.length) throw new MarketError('No contracts for this expiry. Select another expiry.')
-      return rows
-    })
+export function windowOf(strikes, target) {
+  const best = strikes.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a))
+  const pos = strikes.indexOf(best)
+  const selected = strikes.slice(Math.max(0, pos - 12), pos + 13)
+  return { strikes: selected, lower: selected[0] > strikes[0], upper: selected.at(-1) < strikes.at(-1) }
+}
+export function closeReplay(index, book, symbol, day, expiry, center) {
+  const series = book[expiry]
+  if (!series) throw new MarketError('No traded NSE contracts for this expiry on ' + day + '.')
+  const strikes = [...new Set(Object.keys(series.quotes).map((k) => parseInt(k)))].sort((a, b) => a - b)
+  const close = index.spot.at(-1)[1]
+  const window = windowOf(strikes, center || close),
+    chain = {}
+  for (const strike of window.strikes)
+    for (const type of ['CE', 'PE']) {
+      const key = strike + type,
+        q = series.quotes[key]
+      if (q) chain[key] = [[930, ...q]]
+    }
+  return {
+    symbol,
+    day,
+    expiry,
+    mode: 'daily',
+    lot: series.lot,
+    spot: [[930, close]],
+    indexSeries: index.spot,
+    open: index.open,
+    ...window,
+    chain,
+  }
+}
+export async function replay(symbol, day, expiry, center = 0, mode = 'auto') {
+  validate(symbol, day, mode)
+  if (!isDate(expiry) || day > expiry || !Number.isInteger(center) || center < 0 || center > 1000000)
+    throw new MarketError('Choose a valid strike and expiry on or after the replay day.')
+  if (mode === 'auto') mode = (await expiries(symbol, day)).mode
+  return shared([symbol, day, expiry, center, mode].join('-'), async () => {
+    if (mode === 'minute') {
+      // Preserve snapshots from earlier installations, including offline sessions.
+      try {
+        const file = '.data/market/session-' + [symbol, day, expiry, center].join('-') + '.json.gz'
+        return { ...JSON.parse(gunzipSync(await readFile(file))), mode }
+      } catch (e) {
+        if (e.code !== 'ENOENT' && !(e instanceof SyntaxError) && !e.code?.startsWith('Z_')) throw e
+      }
+    }
+    const index = await indexSession(symbol, day)
+    if (!index) throw new MarketError('No completed trading session for ' + day + '.')
+    if (mode === 'local') {
+      const file = archive().get('local', symbol, day, expiry)
+      if (!file)
+        throw new MarketError('Import the matching option minutes for ' + day + ' before continuing.')
+      const strikes = [...new Set(Object.keys(file.chain).map((k) => parseInt(k)))].sort((a, b) => a - b)
+      const window = windowOf(strikes, center || index.open)
+      const chain = Object.fromEntries(
+        Object.entries(file.chain).filter(([k]) => window.strikes.includes(parseInt(k))),
+      )
+      return { ...index, symbol, day, expiry, mode, lot: file.lot, ...window, chain }
+    }
+    if (mode === 'daily')
+      return closeReplay(index, await dailyBook(symbol, day), symbol, day, expiry, center)
+    const rows = await contracts(symbol, expiry)
     const strikes = [...new Set(rows.map((c) => c.strike_price))].sort((a, b) => a - b)
-    const target = center || index.open
-    const atm = strikes.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a))
-    const pos = strikes.indexOf(atm)
-    const selected = strikes.slice(Math.max(0, pos - 12), pos + 13)
-    const queue = rows.filter((c) => selected.includes(c.strike_price))
+    const window = windowOf(strikes, center || index.open)
+    const queue = rows.filter((c) => window.strikes.includes(c.strike_price))
     const chain = {}
     async function worker() {
       while (queue.length) {
         const c = queue.pop()
-        const id = c.strike_price + c.instrument_type
         try {
-          chain[id] = await cached([symbol, day, expiry, id].join('-'), async () =>
-            bars(await candles(c.instrument_key, day, expired), day),
-          )
+          chain[contractId(c)] = await optionBars(symbol, c, day)
         } catch (e) {
           queue.length = 0
           throw e
         }
       }
     }
-    await Promise.all(Array.from({ length: 7 }, worker))
+    await Promise.all(Array.from({ length: 6 }, worker))
     if (!Object.values(chain).some((b) => b.length))
-      throw new MarketError('No option trades for that day and expiry. Try a nearer expiry.')
-    return {
-      ...index,
-      symbol,
-      day,
-      expiry,
-      lot: rows[0].lot_size,
-      strikes: selected,
-      chain,
-      lower: selected[0] > strikes[0],
-      upper: selected.at(-1) < strikes.at(-1),
-    }
+      throw new MarketError(
+        'No option trades for that day and expiry. Try a nearer expiry or daily closes.',
+      )
+    return { ...index, symbol, day, expiry, mode, lot: rows[0].lot_size, ...window, chain }
   })
+}
+
+export function coverage(symbol, month) {
+  if (
+    typeof symbol !== 'string' ||
+    !Object.hasOwn(indices, symbol) ||
+    typeof month !== 'string' ||
+    !isDate(month + '-01') ||
+    month < earliest.slice(0, 7) ||
+    month > today().slice(0, 7)
+  )
+    throw new MarketError('Invalid archive month or index.')
+  const a = archive(),
+    start = month + '-01',
+    end = month + '-31'
+  const first =
+    a.days('instruments', symbol)[0] ||
+    a.get('past', symbol, a.days('past', symbol).at(-1) || today())?.[0]
+  return {
+    today: today(),
+    earliest,
+    first,
+    spot: a.stats('spot', symbol),
+    daily: a.stats('daily', symbol),
+    contracts: a.stats('contract', symbol).count,
+    complete: a.stats('complete', symbol).count,
+    chains: a.stats('instruments', symbol).count,
+    indexed: a.days('month', symbol, start, end).length > 0,
+    days: a.days('spot', symbol, start, end),
+    closes: a.days('daily', symbol, start, end),
+    imports: a.days('imported', symbol, start, end),
+  }
 }

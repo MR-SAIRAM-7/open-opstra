@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, useRef } from 'react'
 import { Maximize2, Minimize2 } from 'lucide-react'
-import { money, num, time, tone, positions } from './engine.js'
+import { Greeks, Scenario } from './Analysis.jsx'
+import { money, num, time, tone, positions, date } from './engine.js'
 
 function nice(value) {
   const unit = 10 ** Math.floor(Math.log10(value))
@@ -13,7 +14,18 @@ const positive = 'var(--green-line)',
 export default function Chart({ data, legs, snap, book, expanded, setExpanded }) {
   const { spot, minute } = snap
   const { expiry, current, live, total, roots, max, min } = book
-  const [history, setHistory] = useState(false)
+  const [tab, setTab] = useState('Payoff')
+  const index = tab === 'Index',
+    history = tab === 'P&L' || index,
+    analysis = tab === 'Greeks' || tab === 'What if'
+  const daily = history && !index && data.mode === 'daily'
+  const sessions = daily
+    ? [...new Set([...legs.flatMap((l) => Object.keys(l.closes || {})), data.day])]
+        .filter((d) => d <= data.day)
+        .sort()
+    : []
+  const series = index ? data.indexSeries || data.spot : data.spot
+  const clock = (v) => (daily ? (sessions[v] ? date(sessions[v]).slice(0, 6) : '') : time(v))
   const [hover, setHover] = useState(null)
   const [showModel, setModel] = useState(true)
   const ref = useRef()
@@ -33,34 +45,56 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
     ...live.map((l) => Math.abs(l.strike - center) * 1.45),
   )
   const step = nice(half / 3)
-  const start = history ? data.spot[0][0] : Math.max(0, center - 3 * step)
-  const end = history ? Math.max(minute, start + 1) : center + 3 * step
+  const start = daily ? 0 : history ? series[0][0] : Math.max(0, center - 3 * step)
+  const end = daily
+    ? Math.max(1, sessions.length - 1)
+    : history
+      ? Math.max(minute, start + 1)
+      : center + 3 * step
   const x = (v) => left + ((v - start) / (end - start)) * (right - left)
   const count = Math.min(w < 360 ? 3 : w < 510 ? 4 : 6, end - start)
   const ticks = Array.from({ length: count + 1 }, (_, i) =>
     Math.round(start + ((end - start) * i) / count),
   )
-  const xs = history
-    ? data.spot.filter((b) => b[0] <= minute).map((b) => b[0])
-    : [
-        ...new Set([
-          ...Array.from({ length: 161 }, (_, i) => start + ((end - start) * i) / 160),
-          ...live.map((l) => l.strike),
-          ...roots.filter((v) => v >= start && v <= end),
-          spot,
-        ]),
-      ].sort((a, b) => a - b)
-  const points = xs.map((v) =>
-    history ? [v, positions(data, legs, v).reduce((n, l) => n + l.pnl, 0)] : [v, expiry(v), current(v)],
-  )
+  const xs = daily
+    ? sessions.map((_, i) => i)
+    : history
+      ? series.filter((b) => b[0] <= minute).map((b) => b[0])
+      : [
+          ...new Set([
+            ...Array.from({ length: 161 }, (_, i) => start + ((end - start) * i) / 160),
+            ...live.map((l) => l.strike),
+            ...roots.filter((v) => v >= start && v <= end),
+            spot,
+          ]),
+        ].sort((a, b) => a - b)
+  const points = index
+    ? series.filter((r) => r[0] <= minute).map((r) => r.slice(0, 2))
+    : xs.map((v) => {
+        if (!history) return [v, expiry(v), current(v)]
+        const day = daily ? sessions[v] : data.day
+        const d =
+          day === data.day
+            ? data
+            : {
+                ...data,
+                day,
+                chain: Object.fromEntries(
+                  legs
+                    .filter((l) => l.closes?.[day] != null)
+                    .map((l) => [l.strike + l.type, [[930, l.closes[day]]]]),
+                ),
+              }
+        return [v, positions(d, legs, daily ? 930 : v).reduce((n, l) => n + l.pnl, 0)]
+      })
   const vals = points.flatMap((p) => p.slice(1, history || !showModel ? 2 : 3))
-  const hi = Math.max(0, ...vals),
-    lo = Math.min(0, ...vals)
+  const hi = index ? Math.max(...vals) + 1 : Math.max(0, ...vals),
+    lo = index ? Math.min(...vals) - 1 : Math.min(0, ...vals)
   const dy = nice(Math.max(hi - lo, 10) / 4.5)
   const ymax = (Math.ceil(hi / dy) || 1) * dy,
     ymin = (Math.floor(lo / dy) || -1) * dy
   const y = (v) => bottom - ((bottom - top) * (v - ymin)) / (ymax - ymin)
-  const zero = y(0)
+  const zero = index ? y(series[0][1]) : y(0)
   const yt = Array.from({ length: Math.round((ymax - ymin) / dy) + 1 }, (_, i) => ymin + i * dy)
   const line = (col) =>
     points.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(2) + ' ' + y(p[col]).toFixed(2)).join(' ')
@@ -69,23 +103,29 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
     hover == null
       ? null
       : points.reduce((a, b) => (Math.abs(x(b[0]) - hover) < Math.abs(x(a[0]) - hover) ? b : a))
-  const active = positions(data, legs, minute).some((l) => !l.pending)
+  const active = index || positions(data, legs, minute).some((l) => !l.pending)
   return (
     <section className={'panel chart ' + (expanded ? 'expanded' : '')}>
       <div className="chartHead">
         <div className="tabs">
-          <button className={!history ? 'on' : ''} onClick={() => setHistory(false)}>
-            Payoff
-          </button>
-          <button className={history ? 'on' : ''} onClick={() => setHistory(true)}>
-            P&L timeline
-          </button>
+          {['Payoff', 'P&L', 'Index', 'Greeks', 'What if'].map((k) => (
+            <button
+              key={k}
+              className={tab === k ? 'on' : ''}
+              onClick={() => {
+                setTab(k)
+                setHover(null)
+              }}
+            >
+              {k}
+            </button>
+          ))}
         </div>
         <div className="legend">
-          {history ? (
+          {analysis ? null : history ? (
             <span>
               <i />
-              P&L
+              {index ? 'Spot' : daily ? 'Closes' : 'P&L'}
             </span>
           ) : (
             <>
@@ -119,14 +159,32 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
         onPointerLeave={() => setHover(null)}
         onPointerMove={(e) => setHover(e.clientX - ref.current.getBoundingClientRect().left)}
       >
-        {!active ? (
+        {analysis ? (
+          live.length ? (
+            tab === 'Greeks' ? (
+              <Greeks {...{ snap, book }} />
+            ) : (
+              <Scenario {...{ snap, book }} />
+            )
+          ) : (
+            <div className="empty">
+              Add an open position to see {tab === 'Greeks' ? 'Greeks' : 'scenarios'}
+            </div>
+          )
+        ) : !active ? (
           <div className="empty">Add a position to see its payoff</div>
         ) : (
           <svg
             width={w}
             height={h}
             role="img"
-            aria-label={history ? 'P&L over time' : 'Expiry and theoretical payoff by index price'}
+            aria-label={
+              index
+                ? 'Index prices through current time'
+                : history
+                  ? 'P&L over time'
+                  : 'Expiry and theoretical payoff by index price'
+            }
           >
             <defs>
               {['gain', 'loss'].map((id, i) => (
@@ -139,7 +197,7 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
               <g key={t}>
                 <path d={`M${x(t)} ${top}V${bottom}`} className="grid" />
                 <text x={x(t)} y={bottom + 20} textAnchor="middle">
-                  {history ? time(t) : num(t, 0)}
+                  {history ? clock(t) : num(t, 0)}
                 </text>
               </g>
             ))}
@@ -167,6 +225,9 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
                 />
               </g>
             ))}
+            {history && (
+              <circle cx={x(points.at(-1)[0])} cy={y(points.at(-1)[1])} r="3.5" fill={accent} />
+            )}
             {!history && showModel && (
               <path stroke={model} strokeWidth="1.5" strokeDasharray="4 4" fill="none" d={line(2)} />
             )}
@@ -208,14 +269,15 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
             )}
           </svg>
         )}
-        {val && active && (
+        {val && active && !analysis && (
           <div
             className="tooltip"
             style={{ left: Math.max(0, Math.min(w - 160, x(val[0]) + (x(val[0]) > w / 2 ? -172 : 12))) }}
           >
-            <b>{history ? time(val[0]) + ' IST' : num(val[0])}</b>
+            <b>{history ? clock(val[0]) + (daily ? '' : ' IST') : num(val[0])}</b>
             <div>
-              {history ? 'P&L' : 'Expiry'} <strong className={tone(val[1])}>{money(val[1], 2)}</strong>
+              {index ? 'Index' : history ? 'P&L' : 'Expiry'}{' '}
+              <strong className={tone(val[1])}>{index ? num(val[1]) : money(val[1], 2)}</strong>
             </div>
             {!history && showModel && (
               <div>
@@ -232,11 +294,11 @@ export default function Chart({ data, legs, snap, book, expanded, setExpanded })
         </div>
         <div>
           <span>Max profit</span>
-          <b className="green">{active ? money(Math.max(max, 0), 2) : '—'}</b>
+          <b className="green">{legs.length && active ? money(Math.max(max, 0), 2) : '—'}</b>
         </div>
         <div>
           <span>Max loss</span>
-          <b className="red">{active ? money(Math.min(min, 0), 2) : '—'}</b>
+          <b className="red">{legs.length && active ? money(Math.min(min, 0), 2) : '—'}</b>
         </div>
         <div>
           <span>Breakevens</span>

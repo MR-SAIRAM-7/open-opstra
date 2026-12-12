@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Local Upstox options replay simulator",
   "scripts": {
+    "archive": "node server/backfill.js",
+    "archive:status": "node server/archiveStatus.js",
+    "import:minutes": "node server/importMinutes.js",
     "history": "node server/history.js",
     "test": "node --test",
     "dev": "node server/index.js",

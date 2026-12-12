@@ -1,0 +1,338 @@
+.archivePicker select,
+.replayTools select,
+.scenario select,
+.rollForm select {
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  background: white;
+  padding: 7px 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.archivePicker .pickerRow,
+.monthNav,
+.coverage strong,
+.dailyTransport,
+.replayTools,
+.scenario,
+.riskLine,
+.journalHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pickerRow,
+.monthNav {
+  justify-content: space-between;
+}
+.pickerRow select {
+  flex: 1;
+  min-width: 0;
+}
+.monthNav {
+  margin: 16px 0 8px;
+}
+.monthNav select {
+  font-size: 15px;
+  font-weight: 600;
+  border-color: transparent;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+.calendar small {
+  color: var(--muted);
+  padding: 6px 0;
+}
+.calendar button {
+  position: relative;
+  height: 36px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.calendar button:hover:enabled,
+.calendar .current {
+  background: var(--tint);
+  color: var(--accent);
+}
+.calendar .cached:after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.quick {
+  margin: 14px 0;
+  color: var(--accent);
+  font-weight: 500;
+  font-size: 13px;
+}
+.coverage {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--raised);
+}
+.coverage strong {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.coverage p {
+  font-size: 12px;
+}
+.dailyTransport {
+  flex: 1;
+  font-size: 13px;
+}
+.dailyTransport span,
+.replayTools,
+.riskLine {
+  color: var(--muted);
+  font-size: 12px;
+}
+.dailyTransport .play {
+  background: var(--accent);
+  color: white;
+}
+.dailyTransport .play svg {
+  width: 16px;
+  fill: white;
+}
+.replayTools {
+  margin: -4px 4px 10px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.replayTools > span + span {
+  border-left: 1px solid var(--control);
+  padding-left: 16px;
+}
+.replayTools select {
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+}
+.replayTools button,
+.journalHead button {
+  color: var(--accent);
+  font-weight: 550;
+}
+.replayTools button:last-child {
+  color: var(--red);
+}
+.replayTools button:disabled {
+  color: var(--muted);
+}
+.chart,
+.positions,
+.chain {
+  min-width: 0;
+}
+.chartHead .tabs {
+  gap: 14px;
+  white-space: nowrap;
+}
+.chartHead .legend {
+  gap: 8px;
+}
+.chartHead .tabs button {
+  font-size: 13px;
+}
+.plot .analytics {
+  height: 100%;
+  overflow: auto;
+}
+.analytics table,
+.journal table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.analytics th,
+.journal th {
+  color: var(--muted);
+  font-weight: 500;
+  background: var(--raised);
+}
+.analytics :is(td, th),
+.journal :is(td, th) {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.analytics tr.focusRow td,
+.analytics table:not(:has(.focusRow)) tr:last-child td {
+  font-weight: 600;
+  background: var(--tint);
+}
+.analytics :is(td, th):first-child,
+.journal :is(td, th):first-child {
+  text-align: left;
+}
+.analytics p {
+  font-size: 12px;
+  margin: 8px;
+  color: var(--muted);
+}
+.analytics,
+.scenario {
+  cursor: default;
+}
+.scenario {
+  padding: 4px 12px 8px;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--secondary);
+  flex-wrap: wrap;
+}
+.scenario label {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 110px;
+}
+.scenario input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.scenario button {
+  color: var(--accent);
+}
+.riskLine {
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  gap: 10px 20px;
+  border-top: 1px solid var(--line);
+}
+.riskLine strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.journal {
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.journalHead {
+  padding: 16px 20px;
+  font-size: 13px;
+}
+.journalHead span {
+  color: var(--muted);
+}
+.journalScroll {
+  overflow: auto;
+  max-height: 350px;
+}
+.journal table :is(th, td) {
+  padding: 12px 20px;
+}
+.journal th {
+  position: sticky;
+  top: 0;
+}
+.positionActions .icon {
+  width: 26px;
+}
+.rollForm select {
+  flex: 1;
+}
+.rollForm label {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  font-size: 13px;
+}
+@media (max-width: 1180px) {
+  .chartHead .tabs {
+    gap: 10px;
+  }
+  .chartHead .legend {
+    font-size: 11px;
+  }
+  .dailyTransport span {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .dailyTransport span {
+    display: inline;
+  }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 710px) {
+  .replayTools {
+    gap: 8px 12px;
+    margin: 0 0 12px;
+  }
+  .replayTools > span + span {
+    padding-left: 8px;
+  }
+  .replayTools span:nth-child(2),
+  .dailyTransport span,
+  .chartHead .legend span,
+  .journalHead span {
+    display: none;
+  }
+  .chartHead .tabs {
+    gap: 10px;
+  }
+  .chartHead .tabs button {
+    font-size: 12px;
+  }
+  .riskLine {
+    gap: 6px 12px;
+    padding: 8px 12px;
+  }
+  .journalHead {
+    padding: 14px 12px;
+  }
+  .archivePicker select {
+    padding: 6px 2px;
+  }
+}
+@media (max-width: 525px) {
+  .title h1 {
+    font-size: 16px;
+  }
+  .title .btn {
+    padding: 0 6px;
+  }
+  .title {
+    gap: 5px;
+  }
+  .replayTools > span + span {
+    display: none;
+  }
+  .chartHead .tabs {
+    gap: 8px;
+  }
+  .chartHead .tabs button {
+    font-size: 11px;
+  }
+  .chartHead .legend button i {
+    display: none;
+  }
+  .dialogInner {
+    padding: 16px;
+  }
+  .scenario {
+    gap: 8px;
+  }
+  .analytics :is(td, th) {
+    padding: 8px 6px;
+  }
+  .positionActions .icon {
+    width: 28px;
+  }
+}

@@ -6,6 +6,7 @@ import {
   Plus,
   Trash2,
   LogOut,
+  ArrowLeftRight,
   Layers,
   SlidersHorizontal,
 } from 'lucide-react'
@@ -30,13 +31,22 @@ function Side({ type, strike, snap, add, maxOI, metric }) {
       ))}
     </div>
   )
-  const oi = (
+  const sensitivity = metric === 'greeks' || metric === 'risk'
+  const oi = sensitivity ? (
+    <span>{metric === 'greeks' ? num(q?.delta, 3) : num(q?.theta)}</span>
+  ) : metric === 'volume' ? (
+    <span>{q?.volume == null ? '—' : num(q.volume / 1e5, 2)}</span>
+  ) : (
     <div className="oi">
       <i style={{ width: (100 * (q?.oi || 0)) / maxOI + '%' }} />
       {q?.oi == null ? '—' : num(q.oi / 1e5)}
     </div>
   )
-  const iv = <span className="iv">{q?.vol ? num(q.vol * 100, 1) : '—'}</span>
+  const iv = sensitivity ? (
+    <span className="iv">{metric === 'greeks' ? num(q?.gamma, 4) : num(q?.vega)}</span>
+  ) : (
+    <span className="iv">{q?.vol ? num(q.vol * 100, 1) : '—'}</span>
+  )
   const ltp = (
     <strong
       className={fresh ? '' : 'stale'}
@@ -109,6 +119,16 @@ export function Chain({ data, snap, add, more }) {
   }, [])
   const maxOI = Math.max(1, ...Object.values(snap.quotes).map((q) => q.oi || 0))
   const diff = snap.spot - data.open
+  const [one, two] = {
+    greeks: ['Delta', 'Gamma'],
+    risk: ['Theta', 'Vega'],
+    volume: ['Vol (L)', 'IV %'],
+  }[metric] || ['OI (L)', 'IV %']
+  const label = data.mode === 'daily' ? 'Close' : 'LTP'
+  const oi = (type) =>
+    Object.entries(snap.quotes).reduce((n, [id, q]) => n + (id.endsWith(type) ? q.oi || 0 : 0), 0)
+  const calls = oi('CE'),
+    puts = oi('PE')
   return (
     <section className="panel chain">
       <div className="cardTitle">
@@ -129,6 +149,9 @@ export function Chain({ data, snap, add, more }) {
           <select aria-label="Chain display" value={metric} onChange={(e) => setMetric(e.target.value)}>
             <option value="bars">Show OI bars</option>
             <option value="plain">Numbers only</option>
+            <option value="greeks">Delta &amp; gamma</option>
+            <option value="risk">Theta &amp; vega</option>
+            <option value="volume">Volume &amp; IV</option>
           </select>
         </label>
       </div>
@@ -140,15 +163,15 @@ export function Chain({ data, snap, add, more }) {
         <div className="columns row">
           <div className="side CE">
             <span />
-            <span>OI (L)</span>
-            <span>IV %</span>
-            <span>LTP</span>
+            <span>{one}</span>
+            <span>{two}</span>
+            <span>{label}</span>
           </div>
           <b>Strike</b>
           <div className="side PE">
-            <span>LTP</span>
-            <span>IV %</span>
-            <span>OI (L)</span>
+            <span>{label}</span>
+            <span>{two}</span>
+            <span>{one}</span>
             <span />
           </div>
         </div>
@@ -181,6 +204,17 @@ export function Chain({ data, snap, add, more }) {
             </button>
           )}
         </div>
+        <div className="riskLine" title="Open interest for the displayed strikes only">
+          <span>
+            Call OI <strong>{num(calls / 1e5)} L</strong>
+          </span>
+          <span>
+            Put OI <strong>{num(puts / 1e5)} L</strong>
+          </span>
+          <span>
+            Window PCR <strong>{calls ? num(puts / calls) : '—'}</strong>
+          </span>
+        </div>
       </div>
     </section>
   )
@@ -192,7 +226,7 @@ function legNote(l, today) {
   if (l.pending) return 'At ' + (l.day && l.day !== today ? short(l.day) + ' ' : '') + time(l.at)
   if (l.carried) return 'From ' + short(l.day)
 }
-export function Positions({ rows, day, lot, change, close, remove, preset, clear }) {
+export function Positions({ rows, day, lot, change, close, remove, preset, clear, roll }) {
   return (
     <section className="panel positions">
       <div className="cardTitle">
@@ -261,6 +295,16 @@ export function Positions({ rows, day, lot, change, close, remove, preset, clear
             </span>
             <strong className={tone(l.pnl)}>{l.pending ? '—' : money(l.pnl, 2, true)}</strong>
             <div className="positionActions">
+              {!l.closed && !l.pending && (
+                <button
+                  className="icon"
+                  title="Partial exit or roll"
+                  disabled={l.stale}
+                  onClick={() => roll(l.i)}
+                >
+                  <ArrowLeftRight />
+                </button>
+              )}
               {!l.closed && (
                 <button
                   className="icon"
