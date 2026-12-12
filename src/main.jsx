@@ -19,6 +19,7 @@ import {
   LoaderCircle,
   History,
   Check,
+  CalendarArrowLeft,
   CalendarArrowRight,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
@@ -42,7 +43,7 @@ async function request(path, options) {
 }
 
 function ReplayControls(props) {
-  const { data, minute, seek, playing, setPlaying, step, setStep, options, choose, holding, advance } =
+  const { data, minute, seek, playing, setPlaying, step, setStep, options, choose, holding, travel } =
     props
   const { symbol, day, expiry, spot } = data
   const first = spot[0][0],
@@ -50,7 +51,7 @@ function ReplayControls(props) {
   function applyDate(e) {
     const d = e.target.value
     if (!d || d === day) return
-    if (holding && d > day && d <= expiry) advance(d)
+    if (holding && d <= expiry) travel(d)
     else choose({ symbol, day: d })
   }
   function applyTime(e) {
@@ -180,19 +181,29 @@ function ReplayControls(props) {
             ))}
           </select>
         </label>
-        <button
-          className={'icon nextDay' + (minute >= end && day < expiry ? ' ready' : '')}
-          title={
-            day < expiry
-              ? 'Next session' + (holding ? ', positions carry over' : '')
-              : 'This is the expiry session'
-          }
-          aria-label="Next session"
-          disabled={day >= expiry}
-          onClick={() => advance()}
-        >
-          <CalendarArrowRight />
-        </button>
+        <div className="sessions">
+          <button
+            className="icon"
+            title={'Previous session' + (holding ? ', later trades turn pending' : '')}
+            aria-label="Previous session"
+            onClick={() => travel(-1)}
+          >
+            <CalendarArrowLeft />
+          </button>
+          <button
+            className={'icon' + (minute >= end && day < expiry ? ' ready' : '')}
+            title={
+              day < expiry
+                ? 'Next session' + (holding ? ', positions carry over' : '')
+                : 'This is the expiry session'
+            }
+            aria-label="Next session"
+            disabled={day >= expiry}
+            onClick={() => travel(1)}
+          >
+            <CalendarArrowRight />
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -346,7 +357,7 @@ function App() {
   useEffect(() => {
     if (!playing) return
     if (minute >= end) {
-      if (legs.some((l) => l.exitAt == null) && data.day < data.expiry) advance(null, true)
+      if (legs.some((l) => l.exitAt == null) && data.day < data.expiry) travel(1, true)
       else setPlaying(false)
       return
     }
@@ -427,7 +438,8 @@ function App() {
       // Open legs from earlier sessions may sit outside today's strike window.
       for (const l of stored || []) {
         const done = l.exitAt != null && (l.exitDay ?? day) < day
-        if (done || d.chain[l.strike + l.type]) continue
+        const later = (l.day ?? day) > day
+        if (done || later || d.chain[l.strike + l.type]) continue
         merge(d, await request('replay?' + new URLSearchParams({ symbol, day, expiry, center: l.strike })))
         centers.push(l.strike)
       }
@@ -452,27 +464,37 @@ function App() {
       if (id === loadId.current) setBusy('')
     }
   }
-  // Load a later session of the same expiry and keep every leg, open or realized.
-  async function advance(day, resume = false) {
+  // Load another session of the same expiry and keep every leg. `target` is a
+  // date, or 1 / -1 for the next or previous session. Legs from earlier days
+  // stay open or realized; legs from later days are pending until their entry.
+  async function travel(target, resume = false) {
     const { symbol, expiry } = data
     setPlaying(false)
-    if (!day) {
-      setBusy('Finding the next session…')
+    let day = target
+    if (typeof target === 'number') {
+      setBusy(target > 0 ? 'Finding the next session…' : 'Finding the previous session…')
       try {
-        day = (await request('next?' + new URLSearchParams({ symbol, day: data.day, expiry }))).day
+        const route = target > 0 ? 'next?' : 'previous?'
+        day = (await request(route + new URLSearchParams({ symbol, day: data.day, expiry }))).day
       } catch (e) {
         setError(e.message)
       }
       setBusy('')
       if (!day) {
-        if (day === null) setNotice('No later completed session before expiry')
+        if (day === null)
+          setNotice(target > 0 ? 'No later completed session before expiry' : 'No earlier session found')
         return
       }
     }
     const held = legs.length
     const ok = await load({ symbol, day, expiry, legs: carry(data, legs), carried: true })
-    if (!ok) return
-    if (held) setNotice((held === 1 ? '1 position' : held + ' positions') + ' carried to ' + date(day))
+    if (!ok || !held) return
+    const before = legs.filter((l) => (l.day ?? data.day) < day).length,
+      after = legs.filter((l) => (l.day ?? data.day) > day).length
+    const parts = []
+    if (before) parts.push((before === 1 ? '1 position' : before + ' positions') + ' carried to ' + date(day))
+    if (after) parts.push((after === 1 ? '1 later trade' : after + ' later trades') + ' pending')
+    setNotice(parts.join(', ') || 'Moved to ' + date(day))
     if (resume) setPlaying(true)
   }
   function merge(d, extra) {
@@ -626,7 +648,7 @@ function App() {
             {data && (
               <>
                 <ReplayControls
-                  {...{ data, minute, seek, playing, setPlaying, step, setStep, options, choose, advance }}
+                  {...{ data, minute, seek, playing, setPlaying, step, setStep, options, choose, travel }}
                   holding={legs.length > 0}
                 />
                 <div className="workspace">
@@ -724,10 +746,11 @@ function App() {
               </p>
               <h3>Carry positions overnight</h3>
               <p>
-                The calendar button loads the next session of the same expiry. Open legs keep their entry
-                and are valued at the new day's prices. Exited legs stay realized. Playing past 15:30 with
-                open positions moves on by itself, and choosing a later date before expiry also carries
-                them.
+                The calendar buttons load the previous or next session of the same expiry. Going forward,
+                open legs keep their entry and are valued at the new day's prices, and exited legs stay
+                realized. Going back, trades from later days wait as pending until their entry. Playing
+                past 15:30 with open positions moves on by itself, and picking any date up to expiry keeps
+                your positions the same way.
               </p>
               <h3>Read the chart</h3>
               <p>

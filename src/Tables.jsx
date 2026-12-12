@@ -189,7 +189,7 @@ const short = (d) => date(d).slice(0, 6)
 function legNote(l, today) {
   if (l.closed)
     return 'Exit ' + (l.exitDay && l.exitDay !== today ? short(l.exitDay) + ' ' : '') + time(l.exitAt)
-  if (l.pending) return 'At ' + time(l.at)
+  if (l.pending) return 'At ' + (l.day && l.day !== today ? short(l.day) + ' ' : '') + time(l.at)
   if (l.carried) return 'From ' + short(l.day)
 }
 export function Positions({ rows, day, lot, change, close, remove, preset, clear }) {

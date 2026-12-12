@@ -130,8 +130,16 @@ export function snapshot(data, minute) {
   return { spot, atm, minute, quotes, forward, rootT }
 }
 
+// The last traded price a leg recorded on the latest session before `day`.
+function priorClose(leg, day) {
+  let best
+  for (const [d, price] of Object.entries(leg.closes || {})) if (d < day && !(best?.[0] > d)) best = [d, price]
+  return best ? best[1] : leg.close
+}
+
 // Legs remember the session they were entered and exited on. A leg from an
-// earlier session is open from the first minute of the replay day.
+// earlier session is open from the first minute of the replay day, and one
+// from a later session stays pending.
 export function positions(data, legs, minute) {
   return legs.map((l, i) => {
     const entered = l.day ?? data.day,
@@ -141,7 +149,7 @@ export function positions(data, legs, minute) {
       l.exitAt != null && (exited < data.day || (exited === data.day && l.exitAt <= minute))
     const pending = entered > data.day || (entered === data.day && l.at > minute)
     const bar = last(data.chain[l.strike + l.type], minute)
-    const mark = closed ? l.exit : (bar?.[1] ?? (carried ? l.close : undefined))
+    const mark = closed ? l.exit : (bar?.[1] ?? (carried ? priorClose(l, data.day) : undefined))
     const quantity = data.lot * l.side * l.lots
     return {
       ...l,
@@ -157,14 +165,15 @@ export function positions(data, legs, minute) {
   })
 }
 
-// Move every leg past the end of the replay day. Open legs keep their entry
-// and remember the day's last traded price for the next session's first minutes.
+// Prepare every leg to leave the replay day for another session. Each leg is
+// stamped with the day it was entered (and exited) and remembers this day's
+// last traded price, which values it before its first trade on a later day.
 export function carry(data, legs) {
   return legs.map((l) => {
     const leg = { ...l, day: l.day ?? data.day }
     if (l.exitAt != null) leg.exitDay = l.exitDay ?? data.day
     const close = last(data.chain[l.strike + l.type], Infinity)?.[1]
-    if (close != null) leg.close = close
+    if (close != null) leg.closes = { ...l.closes, [data.day]: close }
     return leg
   })
 }

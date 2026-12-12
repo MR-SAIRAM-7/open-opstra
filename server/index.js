@@ -3,7 +3,7 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { MarketError, indices, isDate, today, expiries, replay, nextSession } from './market.js'
+import { MarketError, indices, isDate, today, expiries, replay, adjacentSession } from './market.js'
 
 const app = express()
 const production = process.argv.includes('--production')
@@ -24,10 +24,14 @@ async function connect() {
   let uri = process.env.MONGODB_URI
   if (!uri) {
     const { MongoMemoryServer } = await import('mongodb-memory-server-core')
-    const dbPath = path.resolve('.data/mongo')
+    // MongoDB 5.0 and later need a CPU with AVX. Set MONGODB_VERSION=4.4.32 on CPUs without
+    // it. Releases before 5.0 keep their own data folder, since the formats are not shared.
+    const version = process.env.MONGODB_VERSION?.trim() || '8.0.17'
+    const [major, minor] = version.split('.').map(Number)
+    const dbPath = path.resolve(major < 5 ? '.data/mongo-' + major + '.' + minor : '.data/mongo')
     await mkdir(dbPath, { recursive: true })
     local = await MongoMemoryServer.create({
-      binary: { version: '8.0.17' },
+      binary: { version },
       // Journal recovery and preallocation can take longer than the 10 s default on Windows.
       instance: { dbPath, storageEngine: 'wiredTiger', ip: '127.0.0.1', launchTimeout: 60000 },
     })
@@ -36,7 +40,11 @@ async function connect() {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 })
   console.log('Session storage connected to MongoDB')
 }
-connect().catch(() => console.warn('MongoDB unavailable. Set MONGODB_URI and restart to enable saving.'))
+connect().catch(() =>
+  console.warn(
+    'MongoDB unavailable. Set MONGODB_URI, or MONGODB_VERSION=4.4.32 on CPUs without AVX, and restart to enable saving.',
+  ),
+)
 const leg = new mongoose.Schema({
   strike: { type: Number, min: 1, required: true },
   type: { type: String, enum: ['CE', 'PE'], required: true },
@@ -49,6 +57,7 @@ const leg = new mongoose.Schema({
   day: { type: String, validate: isDate },
   exitDay: { type: String, validate: isDate },
   close: { type: Number, min: 0 },
+  closes: { type: Map, of: { type: Number, min: 0 } },
 })
 const Session = mongoose.model(
   'Session',
@@ -75,10 +84,14 @@ app.get('/api/replay', async (req, res) => {
   const { symbol, day, expiry, center } = req.query
   res.json(await replay(symbol, day, expiry, Number(center || 0)))
 })
-app.get('/api/next', async (req, res) => {
-  const { symbol, day, expiry } = req.query
-  res.json({ day: await nextSession(symbol, day, expiry) })
-})
+for (const [route, step] of [
+  ['next', 1],
+  ['previous', -1],
+])
+  app.get('/api/' + route, async (req, res) => {
+    const { symbol, day, expiry } = req.query
+    res.json({ day: await adjacentSession(symbol, day, expiry, step) })
+  })
 app.get('/api/status', (req, res) =>
   res.json({ today: today(), mongo: mongoose.connection.readyState === 1 }),
 )
@@ -126,6 +139,14 @@ if (production) {
   app.use(vite.middlewares)
 }
 async function stop() {
+  // On Windows the memory server can only kill mongod outright, which leaves the journal
+  // to replay on the next start. Ask mongod to shut down cleanly and wait for it to exit.
+  const mongod = local?.instanceInfo?.instance.mongodProcess
+  if (mongod && mongod.exitCode === null && mongoose.connection.db) {
+    const exited = new Promise((done) => mongod.once('exit', done))
+    await mongoose.connection.db.admin().command({ shutdown: 1 }).catch(() => {})
+    await Promise.race([exited, new Promise((done) => setTimeout(done, 15000))])
+  }
   await mongoose.disconnect()
   if (local) await local.stop({ doCleanup: false })
   process.exit()

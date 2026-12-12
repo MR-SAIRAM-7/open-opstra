@@ -452,11 +452,15 @@ header {
   padding: 0 12px;
   height: 36px;
 }
-.nextDay {
+.sessions {
+  display: flex;
+  gap: 4px;
+}
+.sessions .icon {
   width: 36px;
   height: 36px;
 }
-.nextDay.ready {
+.sessions .ready {
   color: var(--accent);
   background: var(--tint);
 }
@@ -1647,5 +1651,16 @@ dialog p {
   .position > strong:before {
     display: block;
     margin-right: 0;
+  }
+}
+@media (max-width: 525px) {
+  .transport {
+    gap: 4px;
+  }
+  .sessions {
+    gap: 0;
+  }
+  .sessions .icon {
+    width: 28px;
   }
 }

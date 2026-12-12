@@ -81,7 +81,7 @@ test('positions carry into the next session at its prices', () => {
   const exited = { ...trade(today, 556, 110, 'CE', -1), exitAt: 557, exit: 3 }
   const legs = carry(today, [open, exited])
   assert.equal(legs[0].day, '2026-12-04')
-  assert.equal(legs[0].close, 9)
+  assert.deepEqual(legs[0].closes, { '2026-12-04': 9 })
   assert.equal(legs[1].exitDay, '2026-12-04')
   const [a, b] = positions(next, legs, 556)
   assert.equal(a.carried, true)
@@ -93,6 +93,29 @@ test('positions carry into the next session at its prices', () => {
   assert.equal(b.pnl, -10)
   const later = positions(next, [...legs, trade(next, 557, 100, 'CE', -1)], 556)[2]
   assert.equal(later.pending, true)
+})
+test('going back a session leaves later trades pending and later exits open', () => {
+  const first = { ...fixtures, day: '2026-12-03', chain: { '100CE': [[558, 6]] } }
+  const second = { ...fixtures, day: '2026-12-04' }
+  const third = { ...fixtures, day: '2026-12-07', chain: { '100CE': [[558, 11]] } }
+  const held = { ...trade(first, 558, 100, 'CE', 1), exitAt: 557, exitDay: '2026-12-07', exit: 10 }
+  const fresh = trade(second, 557, 110, 'CE', -1)
+  // Forward 03 → 04 → 07 records each day's close, then back to 04.
+  const legs = carry(second, carry(first, [held]).concat(fresh))
+  assert.deepEqual(legs[0].closes, { '2026-12-03': 6, '2026-12-04': 9 })
+  const [a, b] = positions(first, legs, 558)
+  assert.equal(a.pending, false)
+  assert.equal(a.closed, false)
+  assert.equal(b.pending, true)
+  assert.equal(b.pnl, 0)
+  // Before its first trade on 07 Dec, the leg is valued at the 04 Dec close.
+  const early = positions(third, legs, 556)[0]
+  assert.equal(early.mark, 9)
+  assert.equal(positions(third, legs, 557)[0].closed, true)
+  assert.equal(positions(third, legs, 557)[0].pnl, 40)
+  // Back on 04 Dec, the fallback is the 03 Dec close, not a later one.
+  const back = positions({ ...second, chain: {} }, legs, 556)[0]
+  assert.equal(back.mark, 6)
 })
 test('bull spread reports exact risk limits and breakeven', () => {
   const legs = [trade(fixtures, 556, 100, 'CE', 1), trade(fixtures, 556, 110, 'CE', -1)]

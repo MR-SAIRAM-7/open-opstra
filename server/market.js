@@ -125,13 +125,23 @@ function session(symbol, day) {
   })
 }
 
-export const nextDate = (d) => new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10)
+export const shiftDate = (d, n) =>
+  new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
 const holidays = new Set()
-// The first completed session after `day` that is on or before the expiry, or null.
-export async function nextSession(symbol, day, expiry) {
-  if (!Object.hasOwn(indices, symbol) || !isDate(day) || !isDate(expiry) || day > expiry)
+// The nearest completed session before (step -1) or after (step 1) `day`, never past the
+// expiry, looking at most ten calendar days away. Null when there is none.
+export async function adjacentSession(symbol, day, expiry, step) {
+  if (
+    !Object.hasOwn(indices, symbol) ||
+    !isDate(day) ||
+    !isDate(expiry) ||
+    day > expiry ||
+    (step !== 1 && step !== -1)
+  )
     throw new MarketError('Choose a completed trading day on or before the selected expiry.')
-  for (let d = nextDate(day); d <= expiry && d < today(); d = nextDate(d)) {
+  for (let i = 1; i <= 10; i++) {
+    const d = shiftDate(day, i * step)
+    if (d > expiry || d >= today()) break
     if (holidays.has(symbol + d)) continue
     try {
       await session(symbol, d)
